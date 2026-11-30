@@ -11,23 +11,16 @@ repo like every other dependency, and `modules/llm/hm.nix` links it to
 lands on the next activation without a rebuild, and the commit this repo
 records is the version the host runs.
 
-The submodule holds three skill sets:
+The submodule holds these skill sets:
 
 - `skills/` is global. Agents read `~/.agents/skills` in every directory.
-- `matt/` holds project skills, mostly Matt Pocock's, that depend on a
-  project's `docs/agents/`, `GLOSSARY.md` or ADRs, or clash with skills a
-  project brings. No agent reads it by default. A project opts in with
-  `"skills": ["~/.agents/matt"]` in its `opencode.jsonc`; this repo does.
-  On a machine without the folder, OpenCode skips the entry silently, so
-  template repos can carry the line safely.
-- `pstack/` is poteto's pstack, generated for OpenCode from
-  `cursor/plugins` by `pstack/src/make-opencode-tree.mjs`. It is global:
-  `modules/llm/opencode/app.nix` adds `~/.agents/pstack/skills` as a skill
-  source and links its commands, agents and model file into
-  `~/.config/opencode/`. Everything outside `pstack/src/` is generator
-  output. Changes go in `src/opencode.md` (the OpenCode adapter),
-  `src/pstack-models.md` (the model per role) or the generator, never in the
-  generated files.
+- `mippmap/skills/` is the user's own skill pack, inspired by Matt Pocock's
+  skills and pstack and written for OpenCode. No agent reads it by default.
+  A project opts in with `"skills": ["~/.agents/mippmap/skills"]` in its
+  `opencode.jsonc`. On a machine without the folder, OpenCode skips the
+  entry silently, so template repos can carry the line safely.
+  `mippmap/UPSTREAM.md` records the upstream path and commit of every skill,
+  so upstream repos are not kept locally.
 
 Pinning makes the skills a reviewed input like the rest of the
 configuration: every host runs the same recorded commit, and a change to a
@@ -44,8 +37,7 @@ skill shows up as a pointer bump in this repo.
   so editing them needs a rebuild on every host, which is the property the
   `nvim` submodule was moved away from. Rejected.
 - **Vendor the skills into this repo as plain files.** The skills have
-  their own history, their own `skills-lock.json`, and their own upstream
-  (the `matt` collection is a vendored copy of a third-party skill set).
+  their own history, their own `skills-lock.json`, and their own upstream.
   Flattening them here loses that provenance and makes upstream updates a
   manual merge. Rejected.
 - **Copy project skills into each project, or into the sourdough
@@ -54,7 +46,7 @@ skill shows up as a pointer bump in this repo.
 - **Symlink project skills into each project's `.agents/skills`.** The link
   points into the user's home, so it breaks in fresh clones, CI, and
   projects created from the template elsewhere. Rejected.
-- **Link only `~/.agents/skills` and `~/.agents/matt`, not all of
+- **Link only `~/.agents/skills` and the project packs, not all of
   `~/.agents`.** Tool files written to `~/.agents` (such as the `npx skills`
   installer's `.skill-lock.json`) would stay out of the repo, but every new
   top-level folder would need its own link. Rejected; a tool file shows up
@@ -65,15 +57,14 @@ skill shows up as a pointer bump in this repo.
 - `~/.agents` is a symlink into the host's `~/conf.nix` checkout. If a
   host already has a real `~/.agents` directory, empty it before switching,
   or Home Manager backs it up to `~/.agents.backup`.
-- The `matt/` skills only work through OpenCode's `skills` config key.
-  Other agents don't see them in opted-in projects.
+- Project skills (`mippmap/`) only work through OpenCode's `skills` config 
+  key. Other agents don't see them in opted-in projects.
 - Updating the skills means bumping the submodule pointer in this repo.
   Hosts pick the change up with `git submodule sync` and
   `git submodule update --init`.
-- Updating pstack means rerunning the generator against a newer
-  `cursor/plugins` checkout and committing the result. A second run against
-  the same checkout must produce an identical tree (`diff -r`), which shows
-  nothing was edited by hand.
+- Pulling an upstream change into mippmap is a manual review: compare each
+  row of `mippmap/UPSTREAM.md` with upstream head, take what is worth
+  keeping, and update the row's commit.
 - The Build gate's `checks` job leaves submodules uninitialized, because
   the paths resolve out of store at activation time and no check reads
   submodule content.

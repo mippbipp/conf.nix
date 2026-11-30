@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# Verification helper for the conf.nix fleet. Run `vf help` for usage.
+set -euo pipefail
+
+repo="$(git rev-parse --show-toplevel 2>/dev/null)" || {
+  echo "vf: run inside a conf.nix checkout" >&2
+  exit 2
+}
+self="$(hostname)"
+system="$(nix eval --impure --raw --expr builtins.currentSystem)"
+
+run_dir() {
+  if [ -z "${VF_RUN:-}" ]; then
+    VF_RUN="$repo/.scratch/verify-fleet/$(date +%Y%m%dT%H%M%S)"
+    echo "vf: new run dir $VF_RUN (export VF_RUN to reuse it)" >&2
+  fi
+  mkdir -p "$VF_RUN"
+  printf '%s' "$VF_RUN"
+}
+
+host_system() {
+  nix eval --raw "$repo#nixosConfigurations.$1.config.nixpkgs.hostPlatform.system" 2>/dev/null
+}
+
+cmd_start() {
+  unset VF_RUN
+  run_dir
+  echo
+}
+
+cmd_doctor() {
+  local status=0
+  echo "host:            $self ($system)"
+  echo "checkout:        $repo ($(git -C "$repo" rev-parse --abbrev-ref HEAD) @ $(git -C "$repo" rev-parse --short HEAD))"
+  [ "$repo" = "$HOME/conf.nix" ] || echo "note:            nrs builds ~/conf.nix, not this checkout"
+  echo "current system:  $(readlink -f /run/current-system)"
+  if ! host_system "$self" >/dev/null; then
+    echo "FAIL: $self has no nixosConfigurations entry in this checkout"
+    status=1
+  fi
+  local untracked
+  untracked="$(git -C "$repo" ls-files --others --exclude-standard)"
+  if [ -n "$untracked" ]; then
+    echo "WARN: untracked files are invisible to Nix until git add:"
+    printf '%s\n' "$untracked" | sed 's/^/  /'
+  fi
+  local dirty
+  dirty="$(git -C "$repo" status --porcelain --untracked-files=no | wc -l)"
+  echo "tracked changes: $dirty file(s)"
+  if pgrep -x nixos-rebuild >/dev/null || pgrep -f switch-to-configuration >/dev/null; then
+    echo "FAIL: a rebuild or switch is already running on $self"
+    status=1
+  fi
+  if sudo -n true 2>/dev/null; then echo "sudo:            passwordless"; else
+    echo "FAIL: sudo needs a password"
+    status=1
+  fi
+  local failed
+  failed="$(systemctl --failed --no-legend --plain | awk '{print $1}')"
+  echo "failed units:    ${failed:-none}"
+  failed="$(systemctl --user --failed --no-legend --plain | awk '{print $1}')"
+  echo "failed user:     ${failed:-none}"
+  local unit
+  unit="$(sed -n 's|^0::.*/\([^/]*\.service\)$|\1|p' /proc/$$/cgroup)"
+  echo "agent runs in:   ${unit:-a login session}"
+  return $status
+}
+
+cmd_build() {
+  local host="${1:?usage: vf build <host>}" dir hsys
+  dir="$(run_dir)"
+  hsys="$(host_system "$host")" || {
+    echo "vf: no host $host in $repo" >&2
+    exit 1
+  }
+  local attr="$repo#nixosConfigurations.$host.config.system.build.toplevel"
+  if [ "$hsys" != "$system" ]; then
+    echo "vf: $host is $hsys, this machine is $system; evaluating only (the Build gate builds it)"
+    nix eval --raw "$attr.drvPath" 2>&1 | tee "$dir/eval-$host.log"
+    echo
+    return
+  fi
+  nix build -L "$attr" -o "$dir/result-$host" 2>&1 | tee "$dir/build-$host.log" | tail -n 5
+  echo "built: $(readlink -f "$dir/result-$host")"
+}
+
+cmd_preview() {
+  local dir new
+  dir="$(run_dir)"
+  VF_RUN="$dir" cmd_build "$self"
+  new="$dir/result-$self"
+  {
+    echo "# current: $(readlink -f /run/current-system)"
+    echo "# new:     $(readlink -f "$new")"
+    nix store diff-closures /run/current-system "$new"
+  } | tee "$dir/diff-closures.txt"
+  sudo "$new/bin/switch-to-configuration" dry-activate 2>&1 | tee "$dir/dry-activate.txt"
+  if [ "$(readlink -f /run/current-system)" = "$(readlink -f "$new")" ]; then
+    echo "vf: new system equals the running system; a switch changes nothing"
+  fi
+}
+
+cmd_checks() {
+  local dir names
+  dir="$(run_dir)"
+  if [ $# -gt 0 ]; then names="$*"; else
+    names="$(nix eval --json "$repo#checks.$system" --apply builtins.attrNames | jq -r '.[]')"
+  fi
+  local status=0
+  for n in $names; do
+    if nix build -L "$repo#checks.$system.$n" -o "$dir/check-$n" >"$dir/check-$n.log" 2>&1; then
+      echo "pass $n"
+    else
+      echo "FAIL $n (see $dir/check-$n.log)"
+      status=1
+    fi
+  done
+  return $status
+}
+
+cmd_health() {
+  local dir
+  dir="$(run_dir)"
+  {
+    echo "# $(date -Is) on $self"
+    echo "current system: $(readlink -f /run/current-system)"
+    [ -e "$dir/result-$self" ] && echo "expected:       $(readlink -f "$dir/result-$self")"
+    echo "## failed system units"
+    systemctl --failed --no-legend --plain
+    echo "## failed user units"
+    systemctl --user --failed --no-legend --plain
+    echo "## home-manager"
+    systemctl show "home-manager-$(id -un).service" -p ActiveState -p Result -p ExecMainStatus
+    for u in "$@"; do
+      echo "## $u"
+      systemctl status "$u" --no-pager -n 20 || true
+    done
+  } 2>&1 | tee "$dir/health.txt"
+}
+
+cmd_cleanup() {
+  local dir="${VF_RUN:?set VF_RUN to the run dir to clean}"
+  find "$dir" -maxdepth 1 -type l \( -name 'result-*' -o -name 'check-*' \) -print -delete
+  echo "kept evidence in $dir"
+}
+
+case "${1:-help}" in
+start) cmd_start ;;
+doctor) cmd_doctor ;;
+build) shift && cmd_build "$@" ;;
+preview) cmd_preview ;;
+checks) shift && cmd_checks "$@" ;;
+health) shift && cmd_health "$@" ;;
+cleanup) cmd_cleanup ;;
+*)
+  cat <<'EOF'
+vf start               create a run dir and print it; export it as VF_RUN
+vf doctor              read-only: is this host and checkout fit to verify?
+vf build <host>        build a host toplevel (eval only for another arch)
+vf preview             build this host, diff closures, dry-activate the switch
+vf checks [name...]    build flake checks for this machine's system
+vf health [unit...]    failed units, Home Manager result, status of named units
+vf cleanup             delete result GC-root links in $VF_RUN, keep the logs
+EOF
+  ;;
+esac
