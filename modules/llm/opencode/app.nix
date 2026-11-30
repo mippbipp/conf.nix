@@ -19,12 +19,7 @@ in
     enable = true;
     settings = {
       model = "kiro/claude-opus-5.5#medium";
-      skills = [ "~/.agents/pstack/skills" ];
-      # pstack opens playbook steps as todos and nests subagents (Feature -> arena, interrogate reviewers).
-      experimental = {
-        todo = true;
-        subagent_depth = 2;
-      };
+      experimental.todo = true;
       compaction = {
         # A token buffer at least as large as a model's window is ignored, so
         # 200k/500k models use the 15% default and 1M models keep ~50% free.
@@ -80,12 +75,6 @@ in
   home = {
     file = {
       ".config/opencode/plugins/kiro".source = kiro;
-      ".config/opencode/commands".source =
-        config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/conf.nix/modules/llm/.agents/pstack/opencode/commands";
-      ".config/opencode/agents".source =
-        config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/conf.nix/modules/llm/.agents/pstack/opencode/agents";
-      ".config/opencode/pstack-models.md".source =
-        config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/conf.nix/modules/llm/.agents/pstack/src/pstack-models.md";
     };
     packages = [ pkgs.sqlite ]; # to read opencode sessions for retro
   };
