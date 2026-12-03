@@ -53,7 +53,7 @@
     ];
   };
 
-  # The Stylix gnome/gtk targets in theme/hm.nix write dconf.settings; Home
-  # Manager loads them over the session bus, which needs dconf's D-Bus service.
+  # The Stylix gtk target in theme/hm.nix writes dconf.settings; Home Manager
+  # loads them over the session bus, which needs dconf's D-Bus service.
   programs.dconf.enable = true;
 }
