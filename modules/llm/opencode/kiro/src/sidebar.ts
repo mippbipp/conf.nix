@@ -1,6 +1,7 @@
 // What the sidebar shows, as plain data: whose credits a session counts,
 // whether the Kiro section shows at all, and its lines for an answer of the
-// usage RPC. tui.tsx asks and draws; this file decides.
+// usage RPC, and the same for the desktop app's session header. tui.tsx and
+// gui.ts ask and draw; this file decides.
 
 import { Array as Arr, Option, Schema, String as Str } from "effect";
 
@@ -155,4 +156,29 @@ export function lines(
     tone: "muted",
   });
   return out;
+}
+
+// Header is the desktop app's version of the section: an item in the
+// session header beside the context usage, whose label is what the session
+// has spent, and whose tooltip holds the section's other lines. warning is
+// set when the account couldn't be read.
+export interface Header {
+  readonly label: string;
+  readonly rows: ReadonlyArray<Line>;
+  readonly warning: boolean;
+}
+
+// header is the section for answer as a header item, with the same lines
+// as lines
+export function header(
+  answer: UsageAnswer,
+  sessionIDs: ReadonlyArray<string>,
+  now: number
+): Header {
+  const [, ...rows] = lines(answer, sessionIDs, now);
+  return {
+    label: `${spent(creditsOf(answer, sessionIDs))} credits`,
+    rows,
+    warning: Arr.some(rows, (row) => row.tone === "error"),
+  };
 }

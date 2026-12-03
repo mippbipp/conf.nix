@@ -191,6 +191,34 @@ export default defineConfig({
         "react/react-in-jsx-scope": "off",
       },
     },
+    {
+      // The desktop app gives the Kiro GUI solid-js too, and package.nix
+      // bundles it, so it imports no node:* or bun:* either.
+      files: ["modules/llm/opencode/kiro/src/gui.ts"],
+      rules: {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              {
+                group: [
+                  "*",
+                  "!effect",
+                  "!@opencode/plugin/gui",
+                  "!@opencode/plugin/rpc",
+                  "!solid-js",
+                  "!solid-js/store",
+                  "!solid-js/web",
+                  "!./*",
+                ],
+                message:
+                  "The Kiro GUI may import only effect, @opencode/plugin/gui, @opencode/plugin/rpc, solid-js, solid-js/store, solid-js/web and files in src/.",
+              },
+            ],
+          },
+        ],
+      },
+    },
   ],
   plugins: [
     "unicorn",

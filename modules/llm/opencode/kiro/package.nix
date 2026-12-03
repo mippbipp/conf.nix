@@ -53,8 +53,13 @@ stdenvNoCC.mkDerivation {
   # The root `postinstall` would run bun2nix; checkPhase runs `prepare`.
   dontRunLifecycleScripts = true;
 
-  # OpenCode loads src/ as it is, so there is nothing to build.
-  dontBuild = true;
+  # OpenCode loads src/ as it is. The desktop app loads only a prebuilt
+  # CommonJS file, so src/gui.ts is bundled into gui-experimental.cjs.
+  buildPhase = ''
+    runHook preBuild
+    bun run --cwd modules/llm/opencode/kiro build
+    runHook postBuild
+  '';
 
   nativeCheckInputs = [ autoPatchelfHook ];
   checkInputs = [ stdenv.cc.cc.lib ];
@@ -80,6 +85,7 @@ stdenvNoCC.mkDerivation {
   installPhase = ''
     runHook preInstall
     cp -r modules/llm/opencode/kiro/src $out
+    cp modules/llm/opencode/kiro/dist/gui-experimental.cjs $out/
     runHook postInstall
   '';
 

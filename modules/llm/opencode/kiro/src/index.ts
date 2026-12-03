@@ -53,8 +53,9 @@ import {
   fromReply,
   toResponse,
 } from "./failure.ts";
+import { send } from "./http.ts";
 import { Images } from "./images.ts";
-import { HEADERS_SECONDS, ID, IDLE_SECONDS, isOk, send } from "./kiro.ts";
+import { HEADERS_SECONDS, ID, IDLE_SECONDS, isOk } from "./kiro.ts";
 import { decodeSaved, FALLBACK, modelInfo, sameModels } from "./models.ts";
 import { type Host as UsageHost, make as makeUsage } from "./usage.ts";
 

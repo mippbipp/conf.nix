@@ -8,6 +8,7 @@ import type { UsageAnswer } from "../src/rpc.ts";
 import {
   answerOf,
   lines,
+  header,
   sessionsCounted,
   shown,
   unanswered,
@@ -209,6 +210,33 @@ describe("the sidebar", () => {
           { text: "Kiro: Not allowed (HTTP 403)", tone: "error" },
           { text: "Session 0.09 credits", tone: "muted" },
         ]);
+      })
+  );
+
+  it.effect(
+    "the desktop header: what the session spent, and the other lines as its tooltip",
+    () =>
+      Effect.sync(() => {
+        const answer: UsageAnswer = {
+          account: ACCOUNT,
+          credits: { ses_a: 0.341, ses_b: 1 },
+        };
+        assert.deepStrictEqual(header(answer, ["ses_a", "ses_b"], NOW), {
+          label: "1.34 credits",
+          rows: [
+            { text: "Kiro Pro · resets 31 Oct (3d)", tone: "muted" },
+            { text: "8,978.6 / 10,000 credits", tone: "muted" },
+            { text: "Session 1.34 credits", tone: "muted" },
+          ],
+          warning: false,
+        });
+        const failed = header(
+          { account: null, credits: {}, error: "Kiro: Not allowed (HTTP 403)" },
+          ["ses_a"],
+          NOW
+        );
+        assert.strictEqual(failed.label, "0 credits");
+        assert.isTrue(failed.warning);
       })
   );
 

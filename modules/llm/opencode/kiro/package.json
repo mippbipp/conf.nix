@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "bun --bun vitest run",
+    "build": "bun build src/gui.ts --format=cjs --target=browser --external effect --external solid-js --external 'solid-js/*' --external '@opencode/*' --outfile dist/gui-experimental.cjs",
+    "test": "bun run build && bun --bun vitest run",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {

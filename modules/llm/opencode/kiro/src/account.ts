@@ -34,7 +34,8 @@ import {
 import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http";
 
 import { KiroApiError, RefreshError, SignInError } from "./failure.ts";
-import { deadline, field, isOk, isSet, send } from "./kiro.ts";
+import { deadline, send } from "./http.ts";
+import { field, isOk, isSet } from "./kiro.ts";
 import { decodeListedModel, type KiroModel, modelOf } from "./models.ts";
 import type { AccountUsage, Allowance } from "./rpc.ts";
 

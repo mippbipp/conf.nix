@@ -6,7 +6,7 @@ hl.window_rule({
 
 hl.window_rule({
 	name = "ide",
-	match = { class = "^(com.mitchellh.ghostty|cursor)$" },
+	match = { class = "^(com.mitchellh.ghostty|cursor|ai.opencode.desktop)$" },
 	workspace = 1,
 })
 hl.window_rule({

@@ -22,16 +22,6 @@
         fonts.enable = true;
         opacity.enable = true;
       };
-      gnome = {
-        enable = true;
-        fonts.enable = true;
-        polarity.enable = true;
-      };
-      gtk = {
-        enable = true;
-        cursor.enable = true;
-        fonts.enable = true;
-      };
       gtksourceview.enable = true;
       lazygit.enable = true;
       mpv = {
