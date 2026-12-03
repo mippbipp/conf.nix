@@ -2,7 +2,7 @@
   description = "tauri flake";
 
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+    nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
     rust-overlay.url = "github:oxalica/rust-overlay";
     flake-utils.url = "github:numtide/flake-utils";
   };
@@ -34,7 +34,7 @@
           mkShell {
             # https://wiki.nixos.org/wiki/Tauri
             nativeBuildInputs = [
-              nodejs_25
+              nodejs_26
               pnpm
               rustToolchain
               pkg-config
