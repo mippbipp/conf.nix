@@ -7,12 +7,23 @@
       opencode = final.symlinkJoin {
         name = "opencode-${prev.opencode.version}";
         paths = [ prev.opencode ];
-        nativeBuildInputs = [ final.makeWrapper ];
+        # Binary, because opencode-desktop rejects a script as its bundled CLI.
+        nativeBuildInputs = [ final.makeBinaryWrapper ];
         postBuild = ''
           wrapProgram $out/bin/opencode \
             --prefix PATH : ${lib.makeBinPath [ final.kiro-cli ]}
         '';
-        inherit (prev.opencode) meta passthru;
+        inherit (prev.opencode) meta;
+        # opencode-desktop builds from these, and bundles this wrapper as its
+        # local server.
+        passthru = prev.opencode.passthru // {
+          inherit (prev.opencode)
+            version
+            src
+            node_modules
+            patches
+            ;
+        };
       };
 
       # The one pin for @opencode/browse, used by the MCP server and x-blocklist.

@@ -76,6 +76,9 @@ in
     file = {
       ".config/opencode/plugins/kiro".source = kiro;
     };
-    packages = [ pkgs.sqlite ]; # to read opencode sessions for retro
+    packages =
+      with pkgs;
+      [ sqlite ] # to read opencode sessions for retro
+      ++ lib.optionals hostRecord.hasDE [ opencode-desktop ];
   };
 }
