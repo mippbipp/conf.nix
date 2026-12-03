@@ -19,6 +19,8 @@ in
 pkgs.writeShellApplication {
   name = "nrs";
 
+  runtimeInputs = [ pkgs.nix-output-monitor ];
+
   text = ''
     REMOTE_BUILD_HOSTS="${lib.concatStringsSep " " remoteBuildHosts}"
     push_cache=false
@@ -41,7 +43,8 @@ pkgs.writeShellApplication {
         action="$1"
         shift
         if [ -z "$target_host" ]; then
-            sudo nixos-rebuild "$action" --flake "/home/${username}/conf.nix#${host}" "$@"
+            sudo nixos-rebuild "$action" --flake "/home/${username}/conf.nix#${host}" \
+                --log-format internal-json "$@" |& nom --json
             return
         fi
 
@@ -51,7 +54,8 @@ pkgs.writeShellApplication {
         fi
 
         # shellcheck disable=SC2086
-        nixos-rebuild "$action" --flake "/home/${username}/conf.nix#$target_host" $build_flags "$@"
+        nixos-rebuild "$action" --flake "/home/${username}/conf.nix#$target_host" $build_flags \
+            --log-format internal-json "$@" |& nom --json
     }
 
     workdir=""
