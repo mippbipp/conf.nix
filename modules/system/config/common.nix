@@ -84,7 +84,7 @@
 
       # Optimize to start on-demand rather than at boot
       avahi-daemon.wantedBy = lib.mkForce [ ]; # socket activation
-      bluetooth.wantedBy = lib.mkForce [ ]; # blueman
+      bluetooth.wantedBy = lib.mkForce [ ];
       upower.wantedBy = lib.mkForce [ ]; # starts when battery status queried
       NetworkManager-wait-online.wantedBy = lib.mkForce [ ];
     };

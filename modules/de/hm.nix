@@ -1,7 +1,6 @@
 { config, ... }: {
   imports = [
     ./apps/hm/vicinae.nix
-    ./apps/networkmanager/hm.nix
   ];
 
   home.file."Pictures/Wallpapers".source =

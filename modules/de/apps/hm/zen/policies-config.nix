@@ -70,5 +70,6 @@ in
     "gfx.webrender.all" = true;
     "network.http.http3.enabled" = true;
     "network.protocol-handler.expose.raycast" = true; # raycast / vicinae links (e.g. auth)
+    "widget.use-xdg-desktop-portal.file-picker" = 1; # Dux Files open/save dialogs
   };
 }

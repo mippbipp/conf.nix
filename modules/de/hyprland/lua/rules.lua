@@ -38,23 +38,11 @@ hl.window_rule({
 	float = true,
 })
 hl.window_rule({
-	name = "xdg-portal",
-	match = { class = "xdg-desktop-portal-gtk" },
-	float = true,
-	size = { "monitor_w * 0.7", "monitor_h * 0.7" },
-})
-hl.window_rule({
 	name = "files",
-	match = { class = "^(thunar|file-roller|org.gnome.FileRoller)$" },
+	match = { class = "^(dev\\.duxlabs\\.files(\\.chooser)?)$" },
 	float = true,
 	size = { "monitor_w * 0.7", "monitor_h * 0.7" },
 	center = true,
-})
-hl.window_rule({
-	name = "pavucontrol",
-	match = { class = "^(pavucontrol|org.pulseaudio.pavucontrol|com.saivert.pwvucontrol)$" },
-	float = true,
-	size = { "monitor_w * 0.7", "monitor_h * 0.7" },
 })
 hl.window_rule({
 	name = "theme-tools",
@@ -65,12 +53,6 @@ hl.window_rule({
 hl.window_rule({
 	name = "media-player",
 	match = { class = "^(mpv|com.github.rafostar.Clapper)$" },
-	float = true,
-	size = { "monitor_w * 0.7", "monitor_h * 0.7" },
-})
-hl.window_rule({
-	name = "network-tools",
-	match = { class = "^(nm-applet|nm-connection-editor|.blueman-manager-wrapped)$" },
 	float = true,
 	size = { "monitor_w * 0.7", "monitor_h * 0.7" },
 })

@@ -1,5 +1,6 @@
 {
   pkgs,
+  username,
   ...
 }:
 {
@@ -10,14 +11,10 @@
     ./ddcutil.nix
     ./ios.nix
     ./ly.nix
-    ../apps/networkmanager/system.nix
   ];
 
   environment.systemPackages = with pkgs; [
     libnotify
-    pavucontrol
-    pulseaudio
-    alsa-utils
   ];
 
   # Bluetooth Support
@@ -25,6 +22,7 @@
     enable = true;
     powerOnBoot = false;
   };
-  services.blueman.enable = true;
 
+  networking.networkmanager.enable = true;
+  users.users."${username}".extraGroups = [ "networkmanager" ];
 }
