@@ -6,9 +6,10 @@ accounts get blocked, and every other blocked account gets unblocked,
 including accounts you blocked by hand.
 
 The official X API only allows blocking on the Enterprise plan, so the job
-drives the logged-in Chrome through the `browse` extension instead. The
-program in `src/` runs under Bun and calls `browse` CLI tools. It opens X's
-blocked accounts settings page in a tab and captures the page's own
+drives the logged-in Zen through `browse`, which connects to Zen over
+WebDriver BiDi (Zen's launcher always listens, see `modules/de/apps/hm/zen`).
+The program in `src/` runs under Bun and calls `browse` CLI tools. It opens
+X's blocked accounts settings page in a Zen tab and captures the page's own
 `BlockedAccountsAll` request with `browse network`. Then it calls the
 endpoints the X website uses from inside that tab with `browse eval`.
 browse redacts credentials in captured requests, so the in-page code
@@ -28,7 +29,7 @@ bun run --cwd hosts/gram/x-blocklist start --dry-run
 ```
 
 A dry run reads both lists and reports `pending` changes without sending
-any. It needs `browse` on `PATH` and the extension connected.
+any. It needs `browse` on `PATH` and Zen connected (`browse status` lists it).
 
 ## Operating it
 
@@ -41,4 +42,4 @@ Each block and unblock request is appended to
 `~/.local/state/x-blocklist/actions.jsonl`.
 
 A run fails with `no BlockedAccountsAll request seen, is X logged in?` when
-X has logged the Chrome profile out; log in again in Chrome.
+X has logged the Zen profile out; log in again in Zen.

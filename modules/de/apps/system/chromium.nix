@@ -13,7 +13,8 @@
       "nngceckbapebfimnlniiiahkandclblb" # Bitwarden
       "dbepggeogbaibhgnhhndojpepiihcmeb" # Vimium
       "kgcjekpmcjjogibpjebkhaanilehneje" # Karakeep
-      "mfnicocicmmlkpjnaffgihfjhdgjkdjg" # browse
+      # No browse extension: agents drive Zen over WebDriver BiDi instead
+      # (../hm/zen), and a paired Chrome would win browse's default.
     ];
     extraOpts =
       # Chromium equivalents of ../hm/zen/policies-config.nix, where one exists.
