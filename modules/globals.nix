@@ -174,6 +174,7 @@ in
         unlocksPewter = true;
         isPersonalHost = true;
         hasDE = true;
+        acceptsTailnetSsh = true;
       };
       harpe = {
         isPersonalHost = true;

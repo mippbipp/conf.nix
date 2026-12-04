@@ -1,6 +1,9 @@
 # https://github.com/luisnquin/nixos-config/blob/main/home/modules/programs/browser/zen.nix
 {
+  config,
   inputs,
+  lib,
+  pkgs,
   ...
 }:
 {
@@ -12,6 +15,14 @@
     policies = import ./policies-config.nix;
     setAsDefaultBrowser = true;
   };
+
+  # The flake names the binary zen-beta. browse looks for `zen` on PATH.
+  home.packages = [
+    (pkgs.runCommand "zen" { } ''
+      mkdir -p $out/bin
+      ln -s ${lib.getExe config.programs.zen-browser.finalPackage} $out/bin/zen
+    '')
+  ];
 
   home.sessionVariables = {
     # firefox
