@@ -26,7 +26,7 @@ resource "tailscale_acl" "main" {
 
     ssh = [
       {
-        action = "check"
+        action = "accept"
         src    = ["autogroup:member"]
         dst    = ["autogroup:self"]
         users  = ["autogroup:nonroot", "root"]

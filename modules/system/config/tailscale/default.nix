@@ -44,6 +44,7 @@ in
     })
     (lib.mkIf acceptsTailnetSsh {
       extraUpFlags = [ "--ssh" ];
+      extraSetFlags = [ "--ssh" ];
     })
   ];
 

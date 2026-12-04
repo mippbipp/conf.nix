@@ -13,7 +13,6 @@
       "nngceckbapebfimnlniiiahkandclblb" # Bitwarden
       "dbepggeogbaibhgnhhndojpepiihcmeb" # Vimium
       "kgcjekpmcjjogibpjebkhaanilehneje" # Karakeep
-      "mfnicocicmmlkpjnaffgihfjhdgjkdjg" # browse
     ];
     extraOpts =
       # Chromium equivalents of ../hm/zen/policies-config.nix, where one exists.

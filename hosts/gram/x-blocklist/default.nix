@@ -7,10 +7,11 @@
 }:
 let
   stateDir = "${config.xdg.stateHome}/x-blocklist";
-  # The Effect program in src/. It drives Chrome through the browse CLI.
+  # The Effect program in src/. It drives Zen through the browse CLI.
   package = pkgs.callPackage ./package.nix {
     bun2nix = inputs.bun2nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
   };
+  zen = config.programs.zen-browser.finalPackage;
   run = pkgs.writeShellApplication {
     name = "x-blocklist-run";
     runtimeInputs = [
@@ -19,23 +20,29 @@ let
       pkgs.coreutils
       pkgs.jq
       pkgs.procps
-      pkgs.google-chrome
+      zen
     ];
     text = ''
       mkdir -p ${lib.escapeShellArg stateDir}
 
-      # Start Chrome if it isn't running, and quit it afterwards. A Chrome
-      # you already had open is left alone. It needs a window: with
-      # --no-startup-window the browse extension never connects.
-      chrome_pid=""
-      if ! pgrep -u "$UID" -f '/google/chrome/chrome( |$)' >/dev/null; then
-        google-chrome-stable --new-window about:blank >/dev/null 2>&1 &
-        chrome_pid=$!
-        trap 'kill "$chrome_pid" 2>/dev/null; wait "$chrome_pid" 2>/dev/null || true' EXIT
+      zen_connected() {
+        browse status --json | jq -e '[.browsers[]? | select(.name == "Zen" and .connected)] | length > 0' >/dev/null 2>&1
+      }
+
+      # Start Zen if it isn't running, and quit it afterwards. A Zen you
+      # already had open is left alone. Its launcher always listens for
+      # WebDriver BiDi, and the relay attaches the profile `browse firefox`
+      # recorded.
+      zen_pid=""
+      # Zen's processes keep the unwrapped binary as argv[0].
+      if ! pgrep -u "$UID" -f '/lib/zen-bin-[^/ ]*/zen( |$)' >/dev/null; then
+        ${lib.getExe zen} --new-window about:blank >/dev/null 2>&1 &
+        zen_pid=$!
+        trap 'kill "$zen_pid" 2>/dev/null; wait "$zen_pid" 2>/dev/null || true' EXIT
       fi
 
       for _ in $(seq 30); do
-        browse status --json | jq -e .connected >/dev/null 2>&1 && break
+        zen_connected && break
         sleep 3
       done
 
@@ -48,8 +55,8 @@ let
 in
 {
   # Keeps the X account's blocked list equal to Clankwall's AI-flagged
-  # accounts, through the logged-in Chrome on this host and the browse
-  # extension. When Chrome isn't running it opens a Chrome
+  # accounts, through the logged-in Zen on this host, which browse drives
+  # over WebDriver BiDi. When Zen isn't running it opens a Zen
   # window for the run. That needs the graphical session, so a run before
   # login fails and retries hourly.
   systemd.user.services.x-blocklist = {
