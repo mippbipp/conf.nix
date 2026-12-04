@@ -20,6 +20,7 @@
     };
     settings = {
       faviconService = "twenty";
+      keybinding = "emacs";
       popToRootOnClose = true;
       rootSearch.searchFiles = false;
       window = {
