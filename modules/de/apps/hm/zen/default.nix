@@ -36,8 +36,9 @@ in
           # Browsing, password autofill or extension updates, and test-only
           # prefs pages can detect. Gecko reads defaults/pref next to the binary.
           postInstall = (old.postInstall or "") + ''
-            echo 'pref("remote.prefs.recommended", false);' \
-              > "$out/lib/${old.passthru.libName}/defaults/pref/browse.js"
+            pref_dir="$out/lib/${old.passthru.libName}/defaults/pref"
+            chmod u+w "$pref_dir"
+            echo 'pref("remote.prefs.recommended", false);' > "$pref_dir/browse.js"
           '';
         });
   };
