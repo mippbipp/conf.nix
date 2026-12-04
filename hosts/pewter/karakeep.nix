@@ -30,9 +30,9 @@ in
       DISABLE_SIGNUPS = "true"; # disabled after first user signup
       DISABLE_NEW_RELEASE_CHECK = "true";
       OPENAI_BASE_URL = "https://openrouter.ai/api/v1";
-      # Models must support images AND response_format:json_schema.
-      INFERENCE_TEXT_MODEL = "dots-studio/dots-3-note-preview:free";
-      INFERENCE_IMAGE_MODEL = "dots-studio/dots-3-note-preview:free";
+      # Models must support response_format:json_schema; the image model also needs image input.
+      INFERENCE_TEXT_MODEL = "baidu/ernie-5.5-flash-preview:free";
+      INFERENCE_IMAGE_MODEL = "nvidia/nemotron-3.5-super-vl:free";
       INFERENCE_OUTPUT_SCHEMA = "structured";
       INFERENCE_ENABLE_AUTO_SUMMARIZATION = "false";
       EMBEDDING_ENABLE_AUTO_INDEXING = "false";
