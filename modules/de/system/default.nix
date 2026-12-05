@@ -20,7 +20,7 @@
   # Bluetooth Support
   hardware.bluetooth = {
     enable = true;
-    powerOnBoot = false;
+    powerOnBoot = true;
   };
 
   networking.networkmanager.enable = true;
