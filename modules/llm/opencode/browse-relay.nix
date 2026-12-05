@@ -48,6 +48,7 @@ in
       user.services.browse-relay = {
         description = "browse relay";
         wantedBy = [ "default.target" ];
+        unitConfig.ConditionUser = username;
         serviceConfig = {
           ExecStart = "${lib.getExe pkgs.opencode-browse} serve";
           Restart = "on-failure";
