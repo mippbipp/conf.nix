@@ -34,12 +34,12 @@ let
       acceptsTailnetSsh = lib.mkOption {
         type = lib.types.bool;
         default = false;
-        description = "Role flag: tailnet SSH (tailscale --ssh) is enabled toward this host.";
+        description = "Role flag: tailnet SSH (tailscale --ssh) is enabled toward this host; appears in peers' SSH mesh.";
       };
       acceptsSsh = lib.mkOption {
         type = lib.types.bool;
         default = false;
-        description = "Role flag: runs a reachable sshd; appears in peers' SSH mesh.";
+        description = "Role flag: runs OpenSSH on sshPort.";
       };
       isPersonalHost = lib.mkOption {
         type = lib.types.bool;

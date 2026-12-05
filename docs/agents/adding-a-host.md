@@ -81,7 +81,7 @@ Do not add a host to these just because it exists:
   `remoteBuilds` Role flag in the host records, and is installed on every
   NixOS host.
 - `modules/ssh/hm.nix` derives the SSH mesh from the host records: hosts
-  with the `acceptsSsh` Role flag appear in every other host's mesh, and hosts
+  with the `acceptsTailnetSsh` Role flag appear in every other host's mesh, and hosts
   with `unlocksPewter` receive the `pewter-luks` entry (which also lands them
   in pewter's initrd `authorizedKeys`).
 - `modules/system/config/syncthing.nix` derives peer devices from the `syncId`

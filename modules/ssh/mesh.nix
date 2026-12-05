@@ -12,7 +12,7 @@ in
 {
   inherit exceptSelf luksUnlockers;
 
-  # Mesh entries for dialable peers: reachable sshd, user defaults attached.
+  # Mesh entries for dialable peers: the tailnet name on port 22.
   # External records stay excluded by code, not just by default-false.
   peerEntries =
     {
@@ -23,7 +23,7 @@ in
     lib.mapAttrs (name: _: {
       hostname = name;
       user = username;
-    }) (lib.filterAttrs (_: peer: peer.acceptsSsh && !peer.external) (exceptSelf hosts host));
+    }) (lib.filterAttrs (_: peer: peer.acceptsTailnetSsh && !peer.external) (exceptSelf hosts host));
 
   # Pre-boot LUKS entries, one per LUKS host, only for key holders.
   # Assumption: a single LUKS host (pewter); a second one needs per-host
