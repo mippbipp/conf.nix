@@ -30,5 +30,5 @@ Preconditions:
 ## Gotchas
 
 - `bun.lock` and `bun.nix` must change in the same commit. The Nix build fails with a missing dependency when `bun.nix` is stale.
-- x-blocklist drives the user's real X account through Chrome. Do not run it as a test; prove it with its tests and the gram build.
+- x-blocklist drives the user's real X account through Helium. Do not run it as a test; prove it with its tests and the gram build.
 - The Nix sandbox has no network, so a test that passes locally but fetches at runtime fails in `checkPhase`.

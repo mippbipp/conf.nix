@@ -6,12 +6,12 @@ accounts get blocked, and every other blocked account gets unblocked,
 including accounts you blocked by hand.
 
 The official X API only allows blocking on the Enterprise plan, so the job
-drives the logged-in Zen through `browse`, which connects to Zen over
-WebDriver BiDi (Zen's launcher always listens, see `modules/de/apps/hm/zen`).
-The program in `src/` runs under Bun and calls `browse` CLI tools. It opens
-X's blocked accounts settings page in a Zen tab and captures the page's own
-`BlockedAccountsAll` request with `browse network`. Then it calls the
-endpoints the X website uses from inside that tab with `browse eval`.
+drives the logged-in Helium through `browse`, which connects to Helium
+through the browse extension. The program in `src/` runs under Bun and calls
+`browse` CLI tools. It opens X's blocked accounts settings page in a Helium
+tab and captures the page's own `BlockedAccountsAll` request with `browse
+network`. Then it calls the endpoints the X website uses from inside that tab
+with `browse eval`.
 browse redacts credentials in captured requests, so the in-page code
 (`src/live/in-page.ts`) reads the CSRF token from the `ct0` cookie and the
 web app's bearer token from its main bundle. Clankwall's
@@ -29,7 +29,8 @@ bun run --cwd hosts/gram/x-blocklist start --dry-run
 ```
 
 A dry run reads both lists and reports `pending` changes without sending
-any. It needs `browse` on `PATH` and Zen connected (`browse status` lists it).
+any. It needs `browse` on `PATH` and Helium connected (`browse status` lists
+it).
 
 ## Operating it
 
@@ -42,4 +43,4 @@ Each block and unblock request is appended to
 `~/.local/state/x-blocklist/actions.jsonl`.
 
 A run fails with `no BlockedAccountsAll request seen, is X logged in?` when
-X has logged the Zen profile out; log in again in Zen.
+X has logged the Helium profile out; log in again in Helium.

@@ -20,7 +20,7 @@ const collect = (
 ) => Stream.mkString(Stream.decodeText(stream));
 
 /**
- * The browse CLI's tools, which drive the logged-in Zen through the
+ * The browse CLI's tools, which drive the logged-in Helium through the
  * browse relay: `browse <tool> --json '<args>'`.
  */
 export class Browse extends Context.Service<

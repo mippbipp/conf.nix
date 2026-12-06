@@ -11,7 +11,7 @@ hl.window_rule({
 })
 hl.window_rule({
 	name = "browsers",
-	match = { class = "^(zen.*|((google\\-)?chrome.*))$" },
+	match = { class = "^([Hh]elium.*)$" },
 	workspace = 2,
 })
 hl.window_rule({

@@ -11,7 +11,7 @@ _: {
     ../../modules/de/apps/dux-files/hm.nix
     ../../modules/de/apps/hm/ghostty.nix
     ../../modules/de/apps/hm/winapps
-    ../../modules/de/apps/hm/zen
+    ../../modules/de/apps/hm/helium.nix
     ../../modules/de/apps/hm/mpv.nix
     ../../modules/de/apps/hm/discord.nix
     ../../modules/de/apps/hm/hex.nix

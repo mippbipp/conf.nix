@@ -1,4 +1,4 @@
-# One browse relay, on hosts whose Chrome has the browse extension (hasDE
+# One browse relay, on hosts whose Helium has the browse extension (hasDE
 # like gram). The extension there stays on localhost:19988; other hosts'
 # agents reach that relay through two proxies:
 #

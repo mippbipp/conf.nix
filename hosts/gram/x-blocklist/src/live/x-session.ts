@@ -10,9 +10,6 @@ import type { PageRequest } from "./in-page.ts";
 /** The browse tab group the run's tab opens in. */
 const group = "x-blocklist";
 
-/** The browser the tab opens in: Zen, which browse drives over WebDriver BiDi. */
-const browser = "Zen";
-
 const blockedSettings = "https://x.com/settings/blocked/all";
 
 const Opened = Schema.Struct({ tab: Schema.Finite });
@@ -62,8 +59,10 @@ const failed = (message: string) => () =>
 const openSession = Effect.fn("XSessionLive.openSession")(function* () {
   const browse = yield* Browse;
 
+  // Helium's extension reports itself as "Chrome on gram", under an id
+  // assigned at pairing, so the tab opens in the default connected browser.
   const open = browse
-    .call("tabs", { action: "new", browser, group })
+    .call("tabs", { action: "new", group })
     .pipe(Effect.flatMap(decodeJson(Opened)));
 
   // Closing the group also closes any popup X opened from the tab.
