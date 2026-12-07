@@ -8,8 +8,8 @@
     enable = true;
     gamescopeSession = {
       enable = true;
-      # Offload carve-out, ticket #183 / ADR-0003: the gamescope session is an
-      # opt-in gaming session, so the offload triple applies session-wide there.
+      # Ticket #183 / ADR-0003: gamescope runs outside Hyprland, so AQ_DRM_DEVICES
+      # doesn't reach it; the offload triple puts its games on the dGPU.
       env = {
         __NV_PRIME_RENDER_OFFLOAD = "1";
         __GLX_VENDOR_LIBRARY_NAME = "nvidia";

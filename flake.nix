@@ -47,10 +47,6 @@
       url = "github:vicinaehq/vicinae";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    vicinae-dgpu = {
-      url = "github:mippbipp/vicinae-dgpu";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
     # nix-community/bun2nix#110: bun2nix 2.1.2 rejects the lockfileVersion 2
     # that bun 1.4 writes. Move back to nix-community/bun2nix once it merges.
     bun2nix = {

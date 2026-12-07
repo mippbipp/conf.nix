@@ -31,15 +31,17 @@ in
       ];
     };
 
+    # Chromium's GPU sandbox only lets Vulkan read ICDs from /etc/vulkan/icd.d and
+    # /usr/share/vulkan/icd.d, not /run/opengl-driver. Needed for WebGPU in Helium.
+    environment.etc."vulkan/icd.d/nvidia_icd.json".source =
+      "${config.hardware.nvidia.package}/share/vulkan/icd.d/nvidia_icd.json";
+
     hardware.nvidia = {
       # Modesetting is required.
       modesetting.enable = true;
       powerManagement = {
         # Nvidia power management. Experimental, and can cause sleep/suspend to fail.
         enable = true;
-        # Fine-grained power management. Turns off GPU when not in use.
-        # Experimental and only works on modern Nvidia GPUs (Turing or newer).
-        finegrained = true; # requires prime offload mode (see nvidia-prime-drivers.nix)
       };
       # Use the NVidia open source kernel module (not to be confused with the
       # independent third-party "nouveau" open source driver).

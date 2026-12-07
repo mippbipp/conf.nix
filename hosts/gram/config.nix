@@ -10,8 +10,6 @@
     ./users.nix
     ../../modules/system/hardware/tools.nix
     ../../modules/system/hardware/nvidia-drivers.nix
-    ../../modules/system/hardware/nvidia-prime-drivers.nix
-    ../../modules/system/hardware/intel-drivers.nix
     ../../modules/system/config/virtualization.nix
     ../../modules/theme/system.nix
     ../../modules/system/config/secret.nix
@@ -27,12 +25,7 @@
     ../../modules/llm/t3code/server.nix
   ];
 
-  drivers = {
-    # Extra Module Options
-    intel.enable = true;
-    nvidia.enable = true;
-    nvidia-prime.enable = true;
-  };
+  drivers.nvidia.enable = true;
 
   # Enable networking
   networking = {

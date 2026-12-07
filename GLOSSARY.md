@@ -33,7 +33,7 @@ _Avoid_: per-repo config
 ## Gram GPU policy
 
 **Offload launch**:
-Starting an app with `__NV_PRIME_RENDER_OFFLOAD` so it renders on the dGPU while gram stays on the iGPU. Individual launches only; see ADR 0003 for the gamescope exception.
+Starting an app with `__NV_PRIME_RENDER_OFFLOAD` so it renders on the dGPU while its compositor runs on the iGPU. gram's desktop renders on the dGPU, so only the Steam gamescope session uses offload launches; see ADR 0003.
 _Avoid_: gpu switching
 
 ## Isolation tiers (gram)

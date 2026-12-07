@@ -39,8 +39,7 @@ workstation.
   opencode. It needs no extra input, but its one opaque hash has to be
   updated in every `package.nix` on any lockfile change, and only a build
   shows whether Bun installed the same files on both architectures.
-  bun2nix pins each package by its registry hash instead, as vicinae-dgpu
-  does. Rejected.
+  bun2nix pins each package by its registry hash instead. Rejected.
 
 ## Consequences
 

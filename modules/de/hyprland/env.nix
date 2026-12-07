@@ -18,11 +18,12 @@
     export NIXOS_OZONE_WL=1
 
     # display: primary-renderer policy (docs/adr/0003-gram-gpu-policy.md): no
-    # session-wide NVIDIA forcing; offload launch vars belong to individual launches.
+    # session-wide NVIDIA environment variables; apps follow Hyprland's GPU.
     # AQ_DRM_DEVICES is colon-separated, first = primary renderer (Hyprland/aquamarine).
-    # Vendor-agnostic, so this works on any machine (Intel, AMD, NVIDIA): GPUs owning
-    # the internal panel (eDP/DSI/LVDS) come first, then GPUs with a connected display,
-    # then the rest. Auto-detected at login, surviving unstable DRM card numbering.
+    # GPUs that don't own the internal panel (eDP/DSI/LVDS) come first, those with
+    # a connected display before the rest, then the panel GPUs. With the lid
+    # closed and a display elsewhere, the panel GPUs are left out. Auto-detected
+    # at login, surviving unstable DRM card numbering.
     {
       _panel=
       _display=
@@ -45,12 +46,24 @@
           *) _rest="$_rest:''${_c##*/}" ;;
         esac
       done
-      _list=''${_panel}''${_display}''${_rest}
+      _lid=
+      for _l in /proc/acpi/button/lid/*/state; do
+        [ -e "$_l" ] && grep -q closed "$_l" && _lid=closed
+      done
+      if [ "$_lid" = closed ] && [ -n "$_display" ]; then
+        # The panel is off, so no frame has to cross GPUs. The panel stays off
+        # until the next login.
+        _list=''${_display}''${_rest}
+      else
+        # The panel GPU rejects the first GPU's buffers on gram (NVIDIA to
+        # Intel), so aquamarine copies panel frames through the CPU.
+        _list=''${_display}''${_rest}''${_panel}
+      fi
       _list=''${_list#:}
       if [ -n "$_list" ]; then
         export AQ_DRM_DEVICES="$(printf '%s' "$_list" | sed 's|^|/dev/dri/|; s|:|:/dev/dri/|g')"
       fi
-      unset _panel _display _rest _why _s _c
+      unset _panel _display _rest _why _s _c _lid _l
     }
   '';
 
