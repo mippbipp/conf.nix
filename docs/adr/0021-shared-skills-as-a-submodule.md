@@ -14,13 +14,15 @@ records is the version the host runs.
 The submodule holds these skill sets:
 
 - `skills/` is global. Agents read `~/.agents/skills` in every directory.
-- `mippmap/skills/` is the user's own skill pack, inspired by Matt Pocock's
-  skills and pstack and written for OpenCode. No agent reads it by default.
-  A project opts in with `"skills": ["~/.agents/mippmap/skills"]` in its
-  `opencode.jsonc`. On a machine without the folder, OpenCode skips the
-  entry silently, so template repos can carry the line safely.
-  `mippmap/UPSTREAM.md` records the upstream path and commit of every skill,
-  so upstream repos are not kept locally.
+- `skills/mippmap/` is the user's own skill pack, inspired by Matt Pocock's
+  skills and pstack and written for OpenCode. It is global like the rest of
+  `skills/`, but every mippmap skill sets `disable-model-invocation: true`,
+  so the model never sees it in its skill list and the user loads it with
+  `@<skill-id>`. OpenCode finds the nested `SKILL.md` files without any
+  `skills` config entry.
+- `UPSTREAM.md` records the upstream path and commit of every copied or
+  forked skill, global or mippmap, so upstream repos are not kept locally.
+  `licenses/` holds their upstream licenses.
 
 Pinning makes the skills a reviewed input like the rest of the
 configuration: every host runs the same recorded commit, and a change to a
@@ -57,14 +59,17 @@ skill shows up as a pointer bump in this repo.
 - `~/.agents` is a symlink into the host's `~/conf.nix` checkout. If a
   host already has a real `~/.agents` directory, empty it before switching,
   or Home Manager backs it up to `~/.agents.backup`.
-- Project skills (`mippmap/`) only work through OpenCode's `skills` config 
-  key. Other agents don't see them in opted-in projects.
+- Hiding a skill depends on the agent honoring `disable-model-invocation`.
+  OpenCode does. Another agent that reads `~/.agents/skills` but ignores
+  the flag, or doesn't search nested folders, may list mippmap skills or
+  miss them.
 - Updating the skills means bumping the submodule pointer in this repo.
   Hosts pick the change up with `git submodule sync` and
   `git submodule update --init`.
 - Pulling an upstream change into mippmap is a manual review: compare each
-  row of `mippmap/UPSTREAM.md` with upstream head, take what is worth
-  keeping, and update the row's commit.
+  row of `UPSTREAM.md` with upstream head, take what is worth
+  keeping, and update the row's commit. A newly imported mippmap skill needs
+  `disable-model-invocation: true`.
 - The Build gate's `checks` job leaves submodules uninitialized, because
   the paths resolve out of store at activation time and no check reads
   submodule content.
