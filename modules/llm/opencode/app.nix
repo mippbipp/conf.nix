@@ -30,6 +30,13 @@ in
         max_lines = 500;
         max_bytes = 20480;
       };
+      agents.explore.permissions = [
+        {
+          action = "skill";
+          resource = "*";
+          effect = "allow";
+        }
+      ];
     }
     // lib.optionalAttrs (hostRecord.hasDE || hostRecord.isServer) {
       mcp.servers.browse = {
