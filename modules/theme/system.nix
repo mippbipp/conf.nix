@@ -19,7 +19,7 @@
       gtksourceview.enable = true;
       nixos-icons.enable = true;
     };
-    base16Scheme = "${pkgs.base16-schemes}/share/themes/tokyo-night-dark.yaml";
+    base16Scheme = ./mipp.yaml;
     polarity = "dark";
     cursor = {
       name = "Bibata-Original-Classic";

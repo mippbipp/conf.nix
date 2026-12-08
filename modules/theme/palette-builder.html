@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Palette builder</title>
+<style>
+  :root { --bg:#111; --panel:#181818; --border:#2c2c2c; --muted:#8a8a8a; --fg:#ddd; --accent:#7aa2f7; --warn:#e0af68; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:14px/1.45 Montserrat, system-ui, sans-serif; }
+  header { padding:12px 20px; border-bottom:1px solid var(--border); display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  h1 { font-size:17px; margin:0 10px 0 0; }
+  button { background:var(--panel); color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:5px 10px; font:inherit; cursor:pointer; }
+  button:hover { border-color:var(--accent); }
+  .note { color:var(--muted); font-size:12.5px; }
+  .layout { display:grid; grid-template-columns:minmax(560px, 1fr) minmax(0, 1.25fr); gap:0; }
+  .slots { border-right:1px solid var(--border); }
+  .slot { display:grid; grid-template-columns:112px 1fr; gap:10px; padding:10px 16px; border-bottom:1px solid var(--border); }
+  .slot.conflict { background:#1c1912; }
+  .slot .name { font:600 13px "JetBrainsMono Nerd Font", monospace; }
+  .slot .cur { display:block; width:100%; height:30px; border-radius:5px; border:1px solid #0006; margin:4px 0; position:relative; cursor:pointer; }
+  .slot .cur input { position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; height:100%; }
+  .slot .hex { font:12px "JetBrainsMono Nerd Font", monospace; color:var(--muted); }
+  .slot .role { font-size:12.5px; color:var(--muted); margin-bottom:6px; }
+  .badge { font-size:11px; color:var(--warn); border:1px solid #5a4a2a; border-radius:4px; padding:0 5px; margin-left:6px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip { display:flex; align-items:center; gap:6px; padding:3px 8px 3px 3px; border-radius:6px; border:1px solid var(--border); cursor:pointer; font-size:12px; background:var(--panel); }
+  .chip i { width:22px; height:22px; border-radius:4px; display:block; border:1px solid #0006; }
+  .chip.liked { border-color:#4a5a7a; }
+  .chip.dim { opacity:.45; }
+  .chip.dim:hover { opacity:1; }
+  .chip.sel { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; opacity:1; }
+  .chip .why { color:var(--accent); font-size:11px; }
+  .chip .cr { color:var(--muted); font-size:10.5px; }
+  .chip .cr.low { color:var(--warn); }
+  .previews { padding:14px 16px; position:sticky; top:0; align-self:start; max-height:100vh; overflow-y:auto; }
+  .tabs { display:flex; gap:6px; margin-bottom:10px; flex-wrap:wrap; }
+  .tabs button.on { border-color:var(--accent); color:var(--accent); }
+  pre.term { margin:0 0 14px; padding:10px 12px; border-radius:8px; font:12.5px/1.32 "JetBrainsMono Nerd Font", monospace; overflow-x:auto; white-space:pre; border:1px solid var(--border); }
+  .cap { font-size:12.5px; font-weight:600; margin:0 0 4px; }
+  .strip { display:grid; grid-template-columns:repeat(16, 1fr); gap:2px; margin:6px 0 12px; }
+  .strip div { height:22px; border-radius:3px; }
+  textarea { width:100%; height:300px; background:var(--panel); color:var(--fg); border:1px solid var(--border); border-radius:6px; font:12px "JetBrainsMono Nerd Font", monospace; padding:8px; }
+  dialog { background:var(--bg); color:var(--fg); border:1px solid var(--border); border-radius:10px; width:min(640px, 94vw); }
+  @media (max-width: 1100px) { .layout { grid-template-columns:1fr; } .previews { position:static; max-height:none; } .slots { border-right:0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Palette builder</h1>
+  <span class="note">Click a swatch to use it, or click the big colour bar to pick any colour. Starts from modules/theme/mipp.yaml. Blue outlines mark the colours you first said you liked. Amber rows are slots where you liked more than one colour.</span>
+  <button id="reset">Reset to Mipp</button>
+  <button id="export">Export scheme YAML</button>
+</header>
+<div class="layout">
+  <section class="slots" id="slots"></section>
+  <section class="previews">
+    <div class="tabs" id="tabs"></div>
+    <div class="cap">Palette</div>
+    <div class="strip" id="strip"></div>
+    <div id="pv"></div>
+    <p class="note">Previews are your real apps, captured once with a test palette where every slot had its own colour, so each character knows which slot paints it. Changing a slot here repaints those characters instantly. A few colours the apps compute themselves (lazygit's author initials, OpenCode's faint placeholder tint) stay fixed.</p>
+  </section>
+</div>
+<dialog id="dlg">
+  <p class="cap">Scheme file (base16)</p>
+  <textarea id="yaml" readonly></textarea>
+  <p><button id="copy">Copy</button> <button id="close">Close</button></p>
+</dialog>
+<script>
+const THEMES = [{"key":"base16_cyberpunk","name":"Cyberpunk","palette":{"base00":"000000","base01":"2b2b2b","base02":"383838","base03":"4f4f4f","base04":"8b8989","base05":"dcdccc","base06":"f8f8f8","base07":"ffffff","base08":"ff0000","base09":"ffa500","base0A":"ffff00","base0B":"61ce3c","base0C":"93e0e3","base0D":"4c83ff","base0E":"ff1493","base0F":"ff8c00"}},{"key":"base16_framer","name":"Framer","palette":{"base00":"181818","base01":"151515","base02":"464646","base03":"747474","base04":"b9b9b9","base05":"d0d0d0","base06":"e8e8e8","base07":"eeeeee","base08":"fd886b","base09":"fc4769","base0A":"fecb6e","base0B":"32ccdc","base0C":"acddfd","base0D":"20bcfc","base0E":"ba8cfc","base0F":"b15f4a"}},{"key":"base16_miami","name":"Miami","palette":{"base00":"000000","base01":"111112","base02":"1e1d1f","base03":"69676c","base04":"88858c","base05":"f7f1ff","base06":"f9f4ff","base07":"f7f1ff","base08":"ff4c8b","base09":"ff926c","base0A":"ffd84c","base0B":"7fffd4","base0C":"47cfff","base0D":"00ffa8","base0E":"d36cff","base0F":"a65f46"}},{"key":"base16_x","name":"X","palette":{"base00":"050505","base01":"161616","base02":"222123","base03":"6b686e","base04":"8a878e","base05":"f7f1ff","base06":"f9f4ff","base07":"f7f1ff","base08":"fc618d","base09":"fca37a","base0A":"fce566","base0B":"7bd88f","base0C":"5ad4e6","base0D":"fd9353","base0E":"948ae3","base0F":"a66c51"}},{"key":"base24_abyssal","name":"Abyssal","palette":{"base00":"000000","base01":"1b2b34","base02":"343d46","base03":"4f5b66","base04":"65737e","base05":"e0e4e7","base06":"e7e7f7","base07":"f7f7ff","base08":"ff7518","base09":"ff9f10","base0A":"ffcc00","base0B":"39aa62","base0C":"40e0d0","base0D":"01a0e4","base0E":"ab5ccb","base0F":"dd5500"}},{"key":"base24_deep","name":"deep","palette":{"base00":"080808","base01":"000000","base02":"535353","base03":"767676","base04":"999999","base05":"bcbcbc","base06":"dfdfdf","base07":"fffefe","base08":"d60005","base09":"d9bc25","base0A":"9fa8fe","base0B":"1cd815","base0C":"4fd2d9","base0D":"5665fe","base0E":"af51d9","base0F":"6b0002"}},{"key":"base24_laser","name":"Laser","palette":{"base00":"030d18","base01":"616161","base02":"8e8e8e","base03":"a6a6a6","base04":"bfbfbf","base05":"d8d8d8","base06":"f1f1f1","base07":"feffff","base08":"ff8272","base09":"09b4bd","base0A":"f92883","base0B":"b4fa72","base0C":"d0d1fe","base0D":"fed300","base0E":"ff8ffd","base0F":"7f4139"}}];
+const TPL = {"terminal":[[{"t":"16-colour palette","b":1}],[{"t":"   0  ","bg":"base00"},{"t":"   1  ","bg":"base08"},{"t":"   2  ","bg":"base0B"},{"t":"   3  ","bg":"base0A"},{"t":"   4  ","bg":"base0D"},{"t":"   5  ","bg":"base0E"},{"t":"   6  ","bg":"base0C"},{"t":"   7  ","bg":"base05"}],[{"t":"   8  ","bg":"base03"},{"t":"   9  ","bg":"base08"},{"t":"  10  ","bg":"base0B"},{"t":"  11  ","bg":"base0A"},{"t":"  12  ","bg":"base0D"},{"t":"  13  ","bg":"base0E"},{"t":"  14  ","bg":"base0C"},{"t":"  15  ","bg":"base07"}],[{"t":"colour 1 ","fg":"base08"},{"t":"colour 2 ","fg":"base0B"},{"t":"colour 3 ","fg":"base0A"},{"t":"colour 4 ","fg":"base0D"},{"t":"colour 5 ","fg":"base0E"},{"t":"colour 6 ","fg":"base0C"}],[],[{"t":"❯","fg":"base0B"},{"t":" git log --oneline -4"}],[{"t":"d83fd8f (","fg":"base0A"},{"t":"HEAD","fg":"base0C","b":1},{"t":" -> ","fg":"base0A"},{"t":"main","fg":"base0B","b":1},{"t":", ","fg":"base0A"},{"t":"origin/main","fg":"base08","b":1},{"t":", ","fg":"base0A"},{"t":"origin/HEAD","fg":"base08","b":1},{"t":")","fg":"base0A"},{"t":" fix: browser opens pdfs"}],[{"t":"14a7378","fg":"base0A"},{"t":" up (#252)"}],[{"t":"36c10b9","fg":"base0A"},{"t":" llm: mippmap is global under ~/.agents/skills, drop opencode.jsonc"}],[{"t":"9a1d3dc","fg":"base0A"},{"t":" gram: use dgpu by default + webgpu support on helium"}],[],[{"t":"❯","fg":"base0B"},{"t":" ls --color modules"}],[{"t":"de","fg":"base0D","b":1},{"t":"  "},{"t":"fleet","fg":"base0D","b":1},{"t":"  globals.nix  "},{"t":"hm","fg":"base0D","b":1},{"t":"  "},{"t":"llm","fg":"base0D","b":1},{"t":"  "},{"t":"ssh","fg":"base0D","b":1},{"t":"  "},{"t":"system","fg":"base0D","b":1},{"t":"  "},{"t":"theme","fg":"base0D","b":1}],[],[{"t":"❯","fg":"base0B"},{"t":" git diff --stat"}],[{"t":" modules/de/apps/hm/discord.nix | 22 "},{"t":"+++++++++++++++++++++","fg":"base0B"},{"t":"-","fg":"base08"}],[{"t":" modules/llm/.agents            |  0"}],[{"t":" modules/theme/hm.nix           |  4 "},{"t":"----","fg":"base08"}],[{"t":" 3 files changed, 21 insertions(+), 5 deletions(-)"}],[],[{"t":"Fonts: abc ABC 0O1lI → ⇒ == != 🐧 ✓"}],[],[],[],[],[],[],[],[],[],[],[],[],[]],"lazygit":[[{"t":"╭─[1]─Status────────────────────────╮╭─[0]─Unstaged changes──────────────────────────────────────────────────╮","fg":"base03"}],[{"t":"│"},{"t":"✓","fg":"base0B"},{"t":" conf.nix → main                  ","fg":"base05"},{"t":"││","fg":"base03"},{"t":"diff --git a/modules/de/apps/hm/discord.nix","b":1},{"t":"                            ","fg":"base05"},{"t":"▐","fg":"base03"}],[{"t":"╰───────────────────────────────────╯│"},{"t":"b/modules/de/apps/hm/discord.nix","b":1},{"t":"                                       ","fg":"base05"},{"t":"▐","fg":"base03"}],[{"t":"╭─[2]─Files ","fg":"base0D","b":1},{"t":"- Worktrees - Submodule","fg":"base05"},{"t":"─╮","fg":"base0D","b":1},{"t":"│","fg":"base03"},{"t":"index 1331083..943bab0 100644","b":1},{"t":"                                          ","fg":"base05"},{"t":"▐","fg":"base03"}],[{"t":"│","fg":"base0D","b":1},{"t":"▼ modules                          ","fg":"base05","bg":"base03","b":1},{"t":"│","fg":"base0D","b":1},{"t":"│","fg":"base03"},{"t":"--- a/modules/de/apps/hm/discord.nix","b":1},{"t":"                                   ","fg":"base05"},{"t":"▐","fg":"base03"}],[{"t":"│","fg":"base0D","b":1},{"t":"  ▼ de/apps/hm                     ","fg":"base05"},{"t":"│","fg":"base0D","b":1},{"t":"│","fg":"base03"},{"t":"+++ b/modules/de/apps/hm/discord.nix","b":1},{"t":"                                   ","fg":"base05"},{"t":"▐","fg":"base03"}],[{"t":"│","fg":"base0D","b":1},{"t":"     ","fg":"base05"},{"t":"M","fg":"base08"},{"t":" discord.nix                 ","fg":"base05"},{"t":"│","fg":"base0D","b":1},{"t":"│","fg":"base03"},{"t":"@@ -1,6 +1,26 @@","fg":"base0C"},{"t":"                                                       ","fg":"base05"},{"t":"▐","fg":"base03"}],[{"t":"│","fg":"base0D","b":1},{"t":"  ▼ llm                            ","fg":"base05"},{"t":"│","fg":"base0D","b":1},{"t":"│","fg":"base03"},{"t":" { pkgs, ... }:                                                        ","fg":"base05"},{"t":"▐","fg":"base03"}],[{"t":"│","fg":"base0D","b":1},{"t":"     ","fg":"base05"},{"t":"M","fg":"base08"},{"t":" .agents (submodule)         ","fg":"base05"},{"t":"│","fg":"base0D","b":1},{"t":"│","fg":"base03"},{"t":"+let","fg":"base0B"},{"t":"                                                                   ","fg":"base05"},{"t":"▐","fg":"base03"}],[{"t":"│","fg":"base0D","b":1},{"t":"  ▼ theme                          ","fg":"base05"},{"t":"│","fg":"base0D","b":1},{"t":"│","fg":"base03"},{"t":"+  # Discord 1.0.171 dropped the legacy module loader and fails with","fg":"base0B"},{"t":"   ","fg":"base05"},{"t":"▐","fg":"base03"}],[{"t":"│","fg":"base0D","b":1},{"t":"     ","fg":"base05"},{"t":"M","fg":"base08"},{"t":" hm.nix                      ","fg":"base05"},{"t":"│","fg":"base0D","b":1},{"t":"│","fg":"base03"},{"t":"+  # \"Cannot find module 'discord_desktop_core'\" unless build_info.json","fg":"base0B"},{"t":"▐","fg":"base03"}],[{"t":"╰────────────────────────────1 of 7─╯","fg":"base0D","b":1},{"t":"│","fg":"base03"},{"t":"points","fg":"base0B"},{"t":"                                                                 ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"╭─[3]─"},{"t":"Local branches ","fg":"base0D"},{"t":"- Remotes - Ta─╮│","fg":"base03"},{"t":"+  # at the bundled modules. Backport of NixOS/nixpkgs#596428; drop","fg":"base0B"},{"t":"    ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"│"},{"t":"  *","fg":"base0B"},{"t":" main ","fg":"base05"},{"t":"✓","fg":"base0B"},{"t":"                         ","fg":"base05"},{"t":"││","fg":"base03"},{"t":"once","fg":"base0B"},{"t":"                                                                   ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"│"},{"t":"                                   ","fg":"base05"},{"t":"││","fg":"base03"},{"t":"+  # nixos-unstable includes it. The jq merge is idempotent, so it is","fg":"base0B"},{"t":"  ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"│"},{"t":"                                   ","fg":"base05"},{"t":"││","fg":"base03"},{"t":"harmless","fg":"base0B"},{"t":"                                                               ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"│"},{"t":"                                   ","fg":"base05"},{"t":"││","fg":"base03"},{"t":"+  # if left in place after that.","fg":"base0B"},{"t":"                                      ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"│"},{"t":"                                   ","fg":"base05"},{"t":"││","fg":"base03"},{"t":"+  discord = pkgs.discord.override {","fg":"base0B"},{"t":"                                   ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"│"},{"t":"                                   ","fg":"base05"},{"t":"││","fg":"base03"},{"t":"+    unwrappedDiscord = pkgs.discord.unwrappedDiscord.overrideAttrs","fg":"base0B"},{"t":"    ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"│"},{"t":"                                   ","fg":"base05"},{"t":"││","fg":"base03"},{"t":"(old: {","fg":"base0B"},{"t":"                                                                ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"╰────────────────────────────1 of 1─╯│"},{"t":"+      nativeBuildInputs = old.nativeBuildInputs ++ [ pkgs.jq ];","fg":"base0B"},{"t":"       ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"╭─[4]─"},{"t":"Commits ","fg":"base0D"},{"t":"- Reflog──────────────╮│","fg":"base03"},{"t":"+      postInstall = ''","fg":"base0B"},{"t":"                                                ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"│"},{"t":"d83fd8fe","fg":"base0B"},{"t":" ","fg":"base05"},{"t":"mi","fg":"#4ac366"},{"t":" ","fg":"base05"},{"t":"○","fg":"#4ac366"},{"t":" fix: browser opens pd","fg":"base05"},{"t":"▐│","fg":"base03"},{"t":"+        for app in $out/opt/*/; do","fg":"base0B"},{"t":"                                    ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"│"},{"t":"14a73787","fg":"base0B"},{"t":" ","fg":"base05"},{"t":"mi","fg":"#4ac366"},{"t":" ","fg":"base05"},{"t":"○","fg":"#4ac366"},{"t":" up (#252)            ","fg":"base05"},{"t":"││","fg":"base03"},{"t":"+          jq --arg root \"''${app}modules\" '. + { disableUpdater: true,","fg":"base0B"},{"t":"│","fg":"base03"}],[{"t":"│"},{"t":"36c10b95","fg":"base0B"},{"t":" ","fg":"base05"},{"t":"mi","fg":"#4ac366"},{"t":" ","fg":"base05"},{"t":"○","fg":"#4ac366"},{"t":" llm: mippmap is globa","fg":"base05"},{"t":"││","fg":"base03"},{"t":"localModulesRoot: $root }' \\","fg":"base0B"},{"t":"                                           ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"│"},{"t":"9a1d3dc1","fg":"base0B"},{"t":" ","fg":"base05"},{"t":"mi","fg":"#4ac366"},{"t":" ","fg":"base05"},{"t":"○","fg":"#4ac366"},{"t":" gram: use dgpu by def","fg":"base05"},{"t":"││","fg":"base03"},{"t":"+            \"$app/resources/build_info.json\" > build_info.json","fg":"base0B"},{"t":"        ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"│"},{"t":"b0684abe","fg":"base0B"},{"t":" ","fg":"base05"},{"t":"mi","fg":"#4ac366"},{"t":" ","fg":"base05"},{"t":"○","fg":"#4ac366"},{"t":" -zen -chrome +helium ","fg":"base05"},{"t":"││","fg":"base03"},{"t":"+          install -m444 build_info.json","fg":"base0B"},{"t":"                               ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"│"},{"t":"fe905b35","fg":"base0B"},{"t":" ","fg":"base05"},{"t":"mi","fg":"#4ac366"},{"t":" ","fg":"base05"},{"t":"○","fg":"#4ac366"},{"t":" enable bluetooth by d","fg":"base05"},{"t":"││","fg":"base03"},{"t":"\"$app/resources/build_info.json\"","fg":"base0B"},{"t":"                                       ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"│"},{"t":"f5e2ac0a","fg":"base0B"},{"t":" ","fg":"base05"},{"t":"mi","fg":"#4ac366"},{"t":" ","fg":"base05"},{"t":"○","fg":"#4ac366"},{"t":" up mippmap           ","fg":"base05"},{"t":"││","fg":"base03"},{"t":"+        done","fg":"base0B"},{"t":"                                                          ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"╰──────────────────────────1 of 300─╯╰───────────────────────────────────────────────────────────────────────╯"}],[{"t":"╭─[5]─Stash─────────────────────────╮╭─Command log───────────────────────────────────────────────────────────╮"}],[{"t":"│"},{"t":"                                   ","fg":"base05"},{"t":"││","fg":"base03"},{"t":"https://github.com/jesseduffield/lazygit/blob/master/docs/Undoing.md","fg":"base0B"},{"t":"   ","fg":"base05"},{"t":"│","fg":"base03"}],[{"t":"╰────────────────────────────0 of 0─╯╰───────────────────────────────────────────────────────────────────────╯"}],[{"t":"Stage: <space> | Commit: c | Stash: s | Reset: D | Keybindings: ?","fg":"base06"},{"t":"                   ","fg":"base05"},{"t":"Donate","fg":"base0E"},{"t":" ","fg":"base05"},{"t":"Ask Question","fg":"base0A"},{"t":" 0.66.3","fg":"base05"}]],"opencode":[[],[],[],[],[],[],[],[],[],[{"t":"                            "},{"t":"                   ","fg":"base04"},{"t":" ","fg":"base07"},{"t":"             ▄     ","fg":"base05","b":1}],[{"t":"                            "},{"t":"█▀▀█ █▀▀█ █▀▀█ █▀▀▄","fg":"base04"},{"t":" ","fg":"base07"},{"t":"█▀▀▀ █▀▀█ █▀▀█ █▀▀█","fg":"base05","b":1}],[{"t":"                            "},{"t":"█","fg":"base04"},{"t":"  ","fg":"base04","bg":"#1c1c0c"},{"t":"█ █","fg":"base04","bg":"base00"},{"t":"  ","fg":"base04","bg":"#1c1c0c"},{"t":"█ █","fg":"base04","bg":"base00"},{"t":"▀▀▀","fg":"base04","bg":"#1c1c0c"},{"t":" █","fg":"base04","bg":"base00"},{"t":"  ","fg":"base04","bg":"#1c1c0c"},{"t":"█","fg":"base04","bg":"base00"},{"t":" ","fg":"base07","bg":"base00"},{"t":"█","fg":"base05","bg":"base00","b":1},{"t":"   ","fg":"base05","bg":"base01","b":1},{"t":" █","fg":"base05","bg":"base00","b":1},{"t":"  ","fg":"base05","bg":"base01","b":1},{"t":"█ █","fg":"base05","bg":"base00","b":1},{"t":"  ","fg":"base05","bg":"base01","b":1},{"t":"█ █","fg":"base05","bg":"base00","b":1},{"t":"▀▀▀","fg":"base05","bg":"base01","b":1}],[{"t":"                            "},{"t":"▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀","fg":"base04"},{"t":"▀▀","fg":"#1c1c0c"},{"t":"▀","fg":"base04"},{"t":" ","fg":"base07"},{"t":"▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀","fg":"base05","b":1}],[],[],[{"t":"          "},{"t":"┃","fg":"base0E"},{"t":"                                                                          ","fg":"base07","bg":"base00"}],[{"t":"          "},{"t":"┃","fg":"base0E"},{"t":"  ","fg":"base07","bg":"base00"},{"t":"Ask anything… \"Fix broken tests\"","fg":"base04","bg":"base00"},{"t":"                                        ","fg":"base07","bg":"base00"}],[{"t":"          "},{"t":"┃","fg":"base0E"},{"t":"                                                                          ","fg":"base07","bg":"base00"}],[{"t":"          "},{"t":"┃","fg":"base0E"},{"t":"  ","fg":"base07","bg":"base00"},{"t":"Build","fg":"base0E","bg":"base00"},{"t":" ","fg":"base07","bg":"base00"},{"t":"·","fg":"base04","bg":"base00"},{"t":" ","fg":"base07","bg":"base00"},{"t":"Big Pickle","fg":"base05","bg":"base00"},{"t":" ","fg":"base07","bg":"base00"},{"t":"OpenCode","fg":"base04","bg":"base00"},{"t":"                                             ","fg":"base07","bg":"base00"}],[{"t":"          "},{"t":"╹","fg":"base0E"},{"t":"▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀","fg":"base00"}],[{"t":"          "},{"t":"~/conf.nix:main","fg":"base04"},{"t":"                           ","fg":"base07"},{"t":"shift+tab ","fg":"base05"},{"t":"agents","fg":"base04"},{"t":"  ","fg":"base07"},{"t":"ctrl+p ","fg":"base05"},{"t":"commands","fg":"base04"}],[],[],[],[],[],[],[],[{"t":"                                                                                        "},{"t":"2.4.1","fg":"base04"}],[]],"neovim":[[{"t":"  1  ","fg":"base02"},{"t":"{","fg":"base0F"}],[{"t":"  2  ","fg":"base02"},{"t":"  "},{"t":"pkgs","fg":"base05"},{"t":",","fg":"base0F"}],[{"t":"  3  ","fg":"base02"},{"t":"  "},{"t":"...","fg":"base0F"}],[{"t":"  4  ","fg":"base02"},{"t":"}@","fg":"base0F"},{"t":"args","fg":"base05"},{"t":":","fg":"base0F"}],[{"t":"  5  ","fg":"base02"},{"t":"let","fg":"base0E"}],[{"t":"  6  ","fg":"base02"},{"t":"  "},{"t":"background-opacity ","fg":"base05"},{"t":"= ","fg":"base0F"},{"t":"args","fg":"base05"},{"t":".","fg":"base0F"},{"t":"background-opacity or ","fg":"base05"},{"t":"0.50","fg":"base09"},{"t":";","fg":"base0F"}],[{"t":"  7  ","fg":"base02"},{"t":"in","fg":"base0E"}],[{"t":"  8  ","fg":"base02"},{"t":"{","fg":"base0F"}],[{"t":"  9  ","fg":"base02"},{"t":"  "},{"t":"programs","fg":"base05"},{"t":".","fg":"base0F"},{"t":"ghostty ","fg":"base05"},{"t":"= {","fg":"base0F"}],[{"t":" 10  ","fg":"base02"},{"t":"    "},{"t":"enable ","fg":"base05"},{"t":"= ","fg":"base0F"},{"t":"true","fg":"base09"},{"t":";","fg":"base0F"}],[{"t":" 11  ","fg":"base02"},{"t":"    "},{"t":"package ","fg":"base05"},{"t":"= ","fg":"base0F"},{"t":"if ","fg":"base0E"},{"t":"pkgs","fg":"base05"},{"t":".","fg":"base0F"},{"t":"stdenv","fg":"base05"},{"t":".","fg":"base0F"},{"t":"hostPlatform","fg":"base05"},{"t":".","fg":"base0F"},{"t":"isDarwin ","fg":"base05"},{"t":"then ","fg":"base0E"},{"t":"pkgs","fg":"base05"},{"t":".","fg":"base0F"},{"t":"ghostty-bin ","fg":"base05"},{"t":"else ","fg":"base0E"},{"t":"pkgs","fg":"base05"},{"t":".","fg":"base0F"},{"t":"ghostty","fg":"base05"},{"t":";","fg":"base0F"}],[{"t":" 12  ","fg":"base02"},{"t":"    "},{"t":"enableZshIntegration ","fg":"base05"},{"t":"= ","fg":"base0F"},{"t":"true","fg":"base09"},{"t":";","fg":"base0F"}],[{"t":" 13  ","fg":"base02"},{"t":"    "},{"t":"settings ","fg":"base05"},{"t":"= {","fg":"base0F"}],[{"t":" 14  ","fg":"base02"},{"t":"      "},{"t":"background ","fg":"base05"},{"t":"= ","fg":"base0F"},{"t":"\"000000\"","fg":"base0B"},{"t":";","fg":"base0F"}],[{"t":" 15  ","fg":"base02"},{"t":"      "},{"t":"inherit ","fg":"base0E"},{"t":"background-opacity","fg":"base05"},{"t":";","fg":"base0F"}],[{"t":" 16  ","fg":"base02"},{"t":"      "},{"t":"background-blur ","fg":"base05"},{"t":"= ","fg":"base0F"},{"t":"true","fg":"base09"},{"t":";","fg":"base0F"}],[{"t":" 17  ","fg":"base02"},{"t":"      "},{"t":"confirm-close-surface ","fg":"base05"},{"t":"= ","fg":"base0F"},{"t":"false","fg":"base09"},{"t":";","fg":"base0F"}],[{"t":" 18  ","fg":"base02"},{"t":"      "},{"t":"window-decoration ","fg":"base05"},{"t":"= ","fg":"base0F"},{"t":"\"none\"","fg":"base0B"},{"t":";","fg":"base0F"}],[{"t":" 19  ","fg":"base02"},{"t":"      "},{"t":"window-padding-x ","fg":"base05"},{"t":"= ","fg":"base0F"},{"t":"4","fg":"base09"},{"t":";","fg":"base0F"}],[{"t":" 20  ","fg":"base02"},{"t":"      "},{"t":"keybind ","fg":"base05"},{"t":"= ","fg":"base0F"},{"t":"\"ctrl+enter=ignore\"","fg":"base0B"},{"t":";","fg":"base0F"}]]};
+const SLOTS = ["base00","base01","base02","base03","base04","base05","base06","base07","base08","base09","base0A","base0B","base0C","base0D","base0E","base0F"];
+const ROLE = {
+  base00: "Background everywhere. In the 7 themes, the ones with base00 = #000000 (Cyberpunk, Miami, Abyssal) are the ones whose OpenCode input box matches the background. The others get a lighter box.",
+  base01: "OpenCode panels and code blocks.",
+  base02: "Selection background; neovim line numbers; neovim status bar.",
+  base03: "Terminal colour 8; lazygit inactive borders and selected line; neovim mode badge.",
+  base04: "Muted text: OpenCode hints and placeholder; lazygit search border.",
+  base05: "Main text in every app; terminal colour 7.",
+  base06: "Lazygit options text.",
+  base07: "Brightest text; terminal colour 15; OpenCode variables.",
+  base08: "Colour 1 (red): git deletions, lazygit modified files, remote branches.",
+  base09: "Orange: neovim booleans and numbers (true, false, 0.50).",
+  base0A: "Colour 3 (yellow): commit hashes in the terminal.",
+  base0B: "Colour 2 (green): neovim strings, prompt arrow, git additions, lazygit commit hashes, the local branch name.",
+  base0C: "Colour 6 (cyan): the HEAD label, diff hunk headers, neovim indent guide.",
+  base0D: "Colour 4 (blue): ls directories, neovim functions, lazygit active border.",
+  base0E: "Colour 5 (magenta): neovim keywords (let, in, if, inherit), OpenCode headings.",
+  base0F: "Neovim punctuation and brackets ({ } ; . =).",
+};
+// What you said you liked, per slot. Order = default pick when several apply.
+const LIKES = {
+  base00: [["base16_cyberpunk", "black background"], ["base16_miami", "all colours"], ["base24_abyssal", "black background"]],
+  base01: [["base16_miami", "all colours"], ["base16_x", "all colours"]],
+  base02: [["base16_miami", "all colours"], ["base16_x", "all colours"]],
+  base03: [["base16_miami", "all colours"], ["base16_x", "all colours"]],
+  base04: [["base16_miami", "all colours"], ["base16_x", "all colours"]],
+  base05: [["base16_miami", "all colours"], ["base16_x", "all colours"]],
+  base06: [["base16_miami", "all colours"], ["base16_x", "all colours"]],
+  base07: [["base16_miami", "all colours"], ["base16_x", "all colours"]],
+  base08: [["base16_framer", "orangish colour 1"], ["base24_laser", "colour 1"], ["base16_miami", "all colours"], ["base16_x", "all colours"]],
+  base09: [["base16_framer", "red booleans"], ["base24_abyssal", "orange"], ["base16_miami", "all colours"], ["base16_x", "all colours"]],
+  base0A: [["base16_framer", "yellow hashes; Miami's colour 3 swap"], ["base24_deep", "colour 3"], ["base24_laser", "colour 3"], ["base16_x", "all colours"]],
+  base0B: [["base16_cyberpunk", "string text"], ["base24_laser", "colour 2"], ["base16_miami", "all colours"]],
+  base0C: [["base16_cyberpunk", "HEAD text"], ["base24_laser", "colour 6"], ["base16_miami", "all colours"], ["base16_x", "all colours"]],
+  base0D: [["base16_cyberpunk", "ls text"], ["base16_framer", "ls text"], ["base24_deep", "colour 4"], ["base16_miami", "all colours"], ["base16_x", "all colours"]],
+  base0E: [["base16_framer", "neovim purple"], ["base24_laser", "colour 5"], ["base16_miami", "all colours"], ["base16_x", "all colours"]],
+  base0F: [["base16_miami", "all colours"], ["base16_x", "all colours"]],
+};
+const specific = s => LIKES[s].filter(([, why]) => why !== "all colours").length;
+
+// Starting palette: modules/theme/mipp.yaml when this file was saved. Update it after changing the theme.
+const MIPP = {"base00":"000000","base01":"2b2b2b","base02":"383838","base03":"4f63b5","base04":"88858c","base05":"d8d8d8","base06":"dfdfdf","base07":"eeeeee","base08":"ff4c8b","base09":"fc4769","base0A":"9fa8fe","base0B":"7bd88f","base0C":"93e0e3","base0D":"fea46c","base0E":"ff8ffd","base0F":"940529"};
+const defaults = () => ({ ...MIPP });
+let pick = Object.assign(defaults(), JSON.parse(localStorage.getItem("mipp-palette-builder") || "{}"));
+let tab = "all";
+const save = () => localStorage.setItem("mipp-palette-builder", JSON.stringify(pick));
+const $ = q => document.querySelector(q);
+
+function lum(h) {
+  const c = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+const contrast = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+const isFg = s => !["base00", "base01", "base02"].includes(s);
+
+function renderSlots() {
+  $("#slots").innerHTML = SLOTS.map(s => {
+    const liked = new Map(LIKES[s]);
+    const seen = new Set();
+    const chips = THEMES.map(t => {
+      const v = t.palette[s];
+      const why = liked.get(t.key);
+      const cr = isFg(s) ? contrast(v, pick.base00) : null;
+      return `<span class="chip ${why ? "liked" : "dim"} ${v === pick[s] ? "sel" : ""}" data-s="${s}" data-v="${v}" title="${t.name} ${s} #${v}">
+        <i style="background:#${v}"></i><span>${t.name}${why ? `<br><span class="why">${why}</span>` : ""}</span>
+        ${cr ? `<span class="cr ${cr < 4.5 ? "low" : ""}">${cr.toFixed(1)}</span>` : ""}</span>`;
+    }).join("");
+    return `<div class="slot ${specific(s) > 1 ? "conflict" : ""}">
+      <div><div class="name">${s}</div>
+        <label class="cur" style="background:#${pick[s]}"><input type="color" data-s="${s}" value="#${pick[s]}"></label>
+        <div class="hex">#${pick[s]}</div></div>
+      <div><div class="role">${ROLE[s]}${specific(s) > 1 ? `<span class="badge">${specific(s)} specific picks</span>` : ""}</div>
+        <div class="chips">${chips}</div></div></div>`;
+  }).join("");
+}
+
+function color(v) { return !v ? null : v.startsWith("#") ? v : "#" + pick[v]; }
+function renderTpl(lines) {
+  let end = lines.length;
+  while (end > 0 && lines[end - 1].every(sp => !sp.t.trim() && !sp.bg)) end--;
+  return lines.slice(0, end).map(l => l.map(sp => {
+    const st = [];
+    const fg = color(sp.fg), bg = color(sp.bg);
+    if (fg) st.push(`color:${fg}`);
+    if (bg) st.push(`background:${bg}`);
+    if (sp.b) st.push("font-weight:700");
+    if (sp.i) st.push("font-style:italic");
+    const t = sp.t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    return st.length ? `<span style="${st.join(";")}">${t}</span>` : t;
+  }).join("")).join("\n");
+}
+
+const NAMES = { terminal: "Terminal (ghostty)", neovim: "Neovim", lazygit: "lazygit", opencode: "OpenCode" };
+function renderPreviews() {
+  $("#tabs").innerHTML = ["all", ...Object.keys(NAMES)].map(k => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${k === "all" ? "All" : NAMES[k]}</button>`).join("");
+  $("#strip").innerHTML = SLOTS.map(s => `<div title="${s}" style="background:#${pick[s]}"></div>`).join("");
+  const show = tab === "all" ? Object.keys(NAMES) : [tab];
+  $("#pv").innerHTML = show.map(k => `<div class="cap">${NAMES[k]}</div>
+    <pre class="term" style="background:#${pick.base00};color:#${pick.base05}">${renderTpl(TPL[k])}</pre>`).join("");
+}
+
+function render() { renderSlots(); renderPreviews(); }
+
+$("#slots").addEventListener("click", e => {
+  const c = e.target.closest(".chip"); if (!c) return;
+  pick[c.dataset.s] = c.dataset.v; save(); render();
+});
+$("#slots").addEventListener("input", e => {
+  if (e.target.type !== "color") return;
+  pick[e.target.dataset.s] = e.target.value.slice(1); save();
+  e.target.parentElement.style.background = e.target.value;
+  e.target.parentElement.nextElementSibling.textContent = e.target.value;
+  renderPreviews();
+});
+$("#slots").addEventListener("change", e => { if (e.target.type === "color") renderSlots(); });
+$("#tabs").onclick = e => { const b = e.target.closest("button"); if (b) { tab = b.dataset.t; renderPreviews(); } };
+$("#reset").onclick = () => { pick = defaults(); save(); render(); };
+$("#export").onclick = () => {
+  $("#yaml").value = `system: "base16"\nname: "Mipp"\nslug: "mipp"\nauthor: "mippbipp"\nvariant: "dark"\npalette:\n` +
+    SLOTS.map(s => `  ${s}: "#${pick[s]}"`).join("\n") + "\n";
+  $("#dlg").showModal();
+};
+$("#copy").onclick = () => navigator.clipboard.writeText($("#yaml").value);
+$("#close").onclick = () => $("#dlg").close();
+render();
+</script>
+</body>
+</html>
