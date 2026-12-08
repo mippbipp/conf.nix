@@ -29,6 +29,7 @@ let
     "text/html"
     "text/xml"
     "application/xhtml+xml"
+    "application/pdf"
     "x-scheme-handler/http"
     "x-scheme-handler/https"
     "x-scheme-handler/about"
