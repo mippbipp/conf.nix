@@ -1,17 +1,14 @@
 .qmlls.ini
 .direnv
 
-# OpenTofu local state - never commit, secrets adjacent (per-stack, see ADR-0011)
 terraform/**/*.tfstate
 terraform/**/*.tfstate.backup
 terraform/**/.terraform/
 terraform/**/*.tfvars
 terraform/**/*.tfvars.json
 
-# Engineering-skill scratch: atlases, local specs, research
 .scratch/
 
-# Bun workspace (see package.json)
 node_modules/
 .turbo/
 dist/

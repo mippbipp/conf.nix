@@ -19,7 +19,6 @@ import {
 } from "./fakes.ts";
 import { gate232 } from "./fixtures/gate-232.ts";
 
-/** The update branch one commit past main, with flake.lock at `head`. */
 const onBranch = (main: string, head: string) => {
   const world = new World();
   world.main = new Map([["flake.lock", main]]);
@@ -71,7 +70,6 @@ const original = (repo: string) => ({
   type: "github",
 });
 
-/** nixos-hardware pointing at the root nixpkgs node by key, not by follows. */
 const sharedNixpkgs = (nixpkgs: string, hardware: string) =>
   formatLock(
     FlakeLock.make({
@@ -118,7 +116,6 @@ describe("repair round", () => {
         "{ }\n"
       );
       assert.deepStrictEqual(world.pushes, [{ replace: false, sha: "c2" }]);
-      // Auto-merge is off before the fix reaches the branch.
       assert.deepStrictEqual(world.timeline, ["hold #42", "push c2"]);
       assert.deepStrictEqual(
         lastCommit(world),
@@ -178,7 +175,6 @@ describe("repair round", () => {
   it.effect("discards a round that adds or moves a gitlink", () =>
     Effect.gen(function* () {
       const world = updated();
-      // The fake checkout treats this content prefix as a gitlink's commit.
       world.agent.push(edits({ "vendor/evil": `${gitlinkPrefix}1234567` }));
 
       const outcome = yield* roundIn(world).pipe(
@@ -253,8 +249,6 @@ describe("repair round", () => {
 
   it.effect("asks for review when a revert moves an input that shares it", () =>
     Effect.gen(function* () {
-      // Reverting nixpkgs also changes nixos-hardware, which shares the node
-      // but is not back at main's revision.
       const world = onBranch(
         sharedNixpkgs("aaaaaaa", "1111111"),
         sharedNixpkgs("bbbbbbb", "2222222")

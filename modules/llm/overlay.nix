@@ -1,4 +1,3 @@
-# Shared nixpkgs overlays for every host
 {
   imports = [
     ./opencode/overlay.nix

@@ -1,9 +1,5 @@
-// The plugin through its hooks, as OpenCode runs it: make on a fake host.
-// HOME is a throwaway dir so no real sign-in is read or written, and PATH is
-// empty so kiro-cli is never run. The plugin reads both on each call. Its
-// HTTP goes to the fake network (see network.ts), never the network.
-
 import { assert, describe, it } from "@effect/vitest";
+import type { RpcHandlers } from "@opencode/plugin/effect/rpc";
 import {
   Array as Arr,
   Effect,
@@ -22,14 +18,22 @@ import {
 import { TestClock } from "effect/testing";
 
 import { KiroAccount } from "../src/account.ts";
-import type { KiroRequest, MessagesRequest } from "../src/conversation.ts";
+import type { MessagesRequest } from "../src/conversation.ts";
 import { Images } from "../src/images.ts";
-import { internal as plugin } from "../src/index.ts";
+import { type Events, internal as plugin } from "../src/index.ts";
+import type { KiroRpc } from "../src/rpc.ts";
 import { assertCloseTo, assertStartsWith, assertSubset } from "./assert.ts";
 import { errorOf, frame, sse } from "./eventstream.ts";
 import { toJson } from "./json.ts";
-import { codex, imagesOf, LIMIT, REPORTED } from "./messages.ts";
+import {
+  codex,
+  imagesOf,
+  KiroRequestSchema,
+  LIMIT,
+  REPORTED,
+} from "./messages.ts";
 import { fakeNetwork, offline, pathOf, reply, unanswered } from "./network.ts";
+import { countingSleeps, ticker, warned } from "./signal.ts";
 import { throwawayHome } from "./signin.ts";
 
 const { signIn, signOut } = throwawayHome();
@@ -39,27 +43,34 @@ const layer = Layer.mergeAll(KiroAccount.layer, Images.layer).pipe(
   Layer.provideMerge(net.layer)
 );
 type Services = Layer.Success<typeof layer>;
-// run runs effect in a scope of its own, on the plugin's services, the
-// network offline after
 const run = <A, E>(effect: Effect.Effect<A, E, Services | Scope.Scope>) =>
   effect.pipe(Effect.scoped, Effect.provide(layer), net.reset);
 
-// Kiro answering with these AWS event stream messages
 const stream = (...frames: Array<Uint8Array>) =>
   new Response(new Blob(frames), { status: 200 });
 
-// the parts of a session hook's event the plugin reads
 interface HookEvent {
   request: Request;
   response?: Response;
   sessionID?: string;
 }
-type Hook = (event: HookEvent) => Effect.Effect<void>;
-// the part of OpenCode's plugin context the plugin uses
+interface Slot<Event> {
+  fn: (event: Event) => Effect.Effect<void>;
+  options: unknown;
+}
+type Slots<Registry> = {
+  [Name in keyof Registry]: Slot<Registry[Name]> | undefined;
+};
+const register = <Registry, Name extends keyof Registry>(
+  slots: Slots<Registry>,
+  name: Name,
+  slot: Slot<Registry[Name]>
+) => {
+  slots[name] = slot;
+};
 type Host = Parameters<typeof plugin.make>[0];
+type Editor = Parameters<Parameters<Host["provider"]["transform"]>[0]>[0];
 
-// a fake OpenCode plugin context, recording what the plugin registers; its
-// storage holds the model list an earlier run saved
 const SAVED = [
   {
     context: 1000,
@@ -75,54 +86,56 @@ interface Added {
   readonly info: { readonly id: string };
   readonly models: ReadonlyArray<{ readonly id: string }>;
 }
-// the usage RPC's handler as the plugin registers it
-type UsageHandler = (
-  input: { sessionIDs: Array<string> },
-  context: unknown
-) => Effect.Effect<{
-  account: Schema.Json;
-  credits: Record<string, number>;
-}>;
+type UsageHandler = RpcHandlers<typeof KiroRpc>["usage"];
+
+const noErrors = (): never => {
+  throw new Error("the usage method declares no errors");
+};
 
 function fakeHost() {
-  const hooks = new Map<string, { fn: Hook; options: unknown }>();
+  const hooks: Slots<Events> = {
+    "http.request": undefined,
+    "http.response": undefined,
+  };
   const added: Array<Added> = [];
   const saved: Array<unknown> = [];
   const store = new Map<string, Schema.Json>([["models", SAVED]]);
   const registered = { dispose: Effect.void };
-  // the RPC's usage handler, and the events it emitted
   const usageHandlers: Array<UsageHandler> = [];
   const emitted: Array<string> = [];
-  // how many times the plugin had the provider reloaded
   const fake = { reloads: 0 };
+  const emits = ticker();
+  const reloaded = ticker();
   const ctx: Host = {
     provider: {
       reload: () =>
         Effect.sync(() => {
           fake.reloads += 1;
+          reloaded.tick();
         }),
       transform: (fn) =>
         Effect.sync(() => {
-          // SAFETY: the plugin's transform calls add alone
-          fn({
+          const editor: Editor = {
             add: (entry) => {
               added.push(entry);
             },
-          } as Parameters<typeof fn>[0]);
+          };
+          fn(editor);
           return registered;
         }),
     },
     rpc: {
       register: (_definition, handlers) =>
         Effect.sync(() => {
-          // SAFETY: the plugin registers only KiroRpc, whose one method is usage
-          usageHandlers.push(
-            (handlers as { readonly usage: UsageHandler }).usage
-          );
+          usageHandlers.push(handlers.usage);
           return {
             ...registered,
             events: {
-              emit: (...[name]) => Effect.sync(() => void emitted.push(name)),
+              emit: (...[name]) =>
+                Effect.sync(() => {
+                  emitted.push(name);
+                  emits.tick();
+                }),
             },
           };
         }),
@@ -130,8 +143,7 @@ function fakeHost() {
     session: {
       hook: (name, fn, options) =>
         Effect.sync(() => {
-          // SAFETY: the plugin's hooks read and set only HookEvent's fields
-          hooks.set(name, { fn: fn as Hook, options });
+          register(hooks, name, { fn, options });
           return registered;
         }),
     },
@@ -146,25 +158,25 @@ function fakeHost() {
         }),
     },
   };
-  // hook is the hook the plugin registered under name
-  const hook = (name: string) => {
-    const found = hooks.get(name);
+  const hook = <Name extends keyof Events>(name: Name) => {
+    const found = hooks[name];
     if (found === undefined) {
       throw new Error(`no ${name} hook was registered`);
     }
     return found;
   };
-  // usageOfRpc is what the usage RPC answers for sessionIDs
   const usageOfRpc = (sessionIDs: Array<string> = []) =>
     Effect.fromOption(Arr.last(usageHandlers)).pipe(
       Effect.orDie,
-      Effect.flatMap((handler) => handler({ sessionIDs }, {}))
+      Effect.flatMap((handler) => handler({ sessionIDs }, { error: noErrors }))
     );
   return Object.assign(fake, {
     added,
     ctx,
+    emits,
     emitted,
     hook,
+    reloaded,
     saved,
     store,
     usageOfRpc,
@@ -172,9 +184,6 @@ function fakeHost() {
 }
 type FakeHost = ReturnType<typeof fakeHost>;
 
-// load makes the plugin on a fake host in a scope of its own, which closes
-// once make returns: the hooks stay registered, and the model listing make
-// starts is stopped
 const load = () => {
   const host = fakeHost();
   return run(plugin.make(host.ctx)).pipe(Effect.as(host));
@@ -189,14 +198,12 @@ const HI: MessagesRequest = {
   messages: [{ content: "hi", role: "user" }],
   model: "claude-x",
 };
-// respond hands response to the http.response hook for event's request,
-// and is the response it leaves
 const respond = Effect.fnUntraced(function* (
   host: FakeHost,
   event: HookEvent,
   response: Response
 ) {
-  const res: HookEvent = {
+  const res: Events["http.response"] = {
     request: event.request,
     response,
     sessionID: event.sessionID,
@@ -206,7 +213,6 @@ const respond = Effect.fnUntraced(function* (
     Effect.orDie
   );
 });
-// ask sends a Messages request through both hooks, Kiro answering with response
 const ask = Effect.fnUntraced(function* (
   host: FakeHost,
   response: Response,
@@ -216,21 +222,19 @@ const ask = Effect.fnUntraced(function* (
   yield* host.hook("http.request").fn(event);
   return yield* respond(host, event, response);
 });
-// fetched is what OpenCode's HTTP client, fetch, gets for a request
 const fetched = (request: Request) =>
   HttpClient.execute(HttpClientRequest.fromWeb(request)).pipe(
     Effect.flatMap((res) => Effect.fromOption(HttpClientResponse.toWeb(res))),
     Effect.orDie,
     Effect.provide(FetchHttpClient.layer)
   );
-const KiroBody = Schema.fromJsonString(Schema.Unknown);
-// sentBody is the Kiro request the plugin built
+const decodeSent = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(KiroRequestSchema)
+);
 const sentBody = (request: Request) =>
   Effect.promise(() => request.clone().text()).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(KiroBody)),
-    Effect.orDie,
-    // SAFETY: http.request sent on the Kiro request the plugin built
-    Effect.map((body) => body as KiroRequest)
+    Effect.flatMap(decodeSent),
+    Effect.orDie
   );
 const contentDelta = (res: Response) =>
   sse(res).pipe(
@@ -240,9 +244,7 @@ const contentDelta = (res: Response) =>
       )
     )
   );
-// a stand-in for a model listing Kiro answers with claude-y
 const CLAUDE_Y = { models: [{ modelId: "claude-y", modelName: "Claude Y" }] };
-// savedIsClaudeY checks that the plugin saved one listing, of claude-y
 const savedIsClaudeY = (saved: Array<unknown>) => {
   assert.lengthOf(saved, 1);
   const [listing] = saved;
@@ -444,7 +446,6 @@ describe("hooks", () => {
             "Kiro is rate limiting requests. Kiro said: Too many requests",
           type: "rate_limit_error",
         });
-        // an exception before any of the answer is a status too
         const streamed = yield* answered(
           stream(
             frame("ThrottlingException", { message: "slow down" }, "exception")
@@ -492,7 +493,6 @@ describe("hooks", () => {
         const broken = new ReadableStream<Uint8Array>({
           start(ctl) {
             ctl.enqueue(frame("assistantResponseEvent", { content: "Half" }));
-            // the next message's header, and no more of it
             const next = frame("assistantResponseEvent", {
               content: " an answer",
             });
@@ -522,10 +522,8 @@ describe("hooks", () => {
   );
 });
 
-// the fake network answers on the event loop, so each step gives it a
-// moment of real time
-const settle = TestClock.withLive(Effect.sleep("20 millis"));
-// what a request starts runs beside it, on the live clock
+const deadlinesThenRetry = (listings: number) => listings + 1;
+const GAVE_UP = "Kiro: listing the account's models failed";
 const settleLive = Effect.sleep("30 millis");
 
 describe("models", () => {
@@ -535,29 +533,30 @@ describe("models", () => {
       Effect.gen(function* () {
         signIn({ access: "tok" });
         const host = fakeHost();
-        let calls = 0;
+        const calls = ticker();
         net.answer = () => {
-          calls += 1;
-          if (calls < 3) {
+          calls.tick();
+          if (calls.count() < 3) {
             return reply({ message: "busy" }, { status: 500 });
           }
           return reply(CLAUDE_Y);
         };
         yield* run(
-          Effect.gen(function* () {
-            yield* plugin.make(host.ctx);
-            yield* settle;
-            assert.strictEqual(calls, 1);
-            yield* TestClock.adjust("4 seconds");
-            yield* settle;
-            assert.strictEqual(calls, 1);
-            yield* TestClock.adjust("1 second");
-            yield* settle;
-            assert.strictEqual(calls, 2);
-            yield* TestClock.adjust("20 seconds");
-            yield* settle;
-            assert.strictEqual(calls, 3);
-          })
+          countingSleeps((sleeps) =>
+            Effect.gen(function* () {
+              yield* plugin.make(host.ctx);
+              yield* sleeps.reached(5000, 1);
+              assert.strictEqual(calls.count(), 1);
+              yield* TestClock.adjust("4 seconds");
+              assert.strictEqual(calls.count(), 1);
+              yield* TestClock.adjust("1 second");
+              yield* calls.reached(2);
+              yield* sleeps.reached(20_000, deadlinesThenRetry(2));
+              yield* TestClock.adjust("20 seconds");
+              yield* calls.reached(3);
+              yield* host.reloaded.reached(1);
+            })
+          )
         );
         savedIsClaudeY(host.saved);
       })
@@ -574,16 +573,16 @@ describe("models", () => {
           listings.push(pathOf(request));
           return reply(CLAUDE_Y);
         };
+        const gaveUp = warned(GAVE_UP);
         yield* run(
           Effect.gen(function* () {
             yield* plugin.make(host.ctx);
-            yield* settleLive;
+            yield* gaveUp.seen.reached(1);
             assert.deepStrictEqual(listings, []);
-            // kiro-cli login, then the next request
             signIn({ access: "tok" });
             yield* host.hook("http.request").fn({ request: messages(HI) });
-            yield* settleLive;
-          })
+            yield* host.reloaded.reached(1);
+          }).pipe(Effect.provide(gaveUp.layer))
         );
         assert.deepStrictEqual(listings, ["/List-Available-Models"]);
         savedIsClaudeY(host.saved);
@@ -597,34 +596,40 @@ describe("models", () => {
       Effect.gen(function* () {
         signIn({ access: "tok" });
         const host = fakeHost();
-        let calls = 0;
+        const calls = ticker();
         let busy = true;
         net.answer = () => {
-          calls += 1;
+          calls.tick();
           if (busy) {
             return reply({ message: "busy" }, { status: 503 });
           }
           return reply(CLAUDE_Y);
         };
+        const gaveUp = warned(GAVE_UP);
         yield* run(
-          Effect.gen(function* () {
-            yield* plugin.make(host.ctx);
-            yield* settle;
-            for (const seconds of [5, 20, 80]) {
-              yield* TestClock.adjust(`${seconds} seconds`);
-              yield* settle;
-            }
-            assert.strictEqual(calls, 4);
-            yield* TestClock.adjust("10 minutes");
-            yield* settle;
-            assert.strictEqual(calls, 4);
-            assert.deepStrictEqual(host.saved, []);
-            busy = false;
-            yield* host.hook("http.request").fn({ request: messages(HI) });
-            yield* settle;
-          })
+          countingSleeps((sleeps) =>
+            Effect.gen(function* () {
+              yield* plugin.make(host.ctx);
+              for (const [seconds, registered] of [
+                [5, 1],
+                [20, deadlinesThenRetry(2)],
+                [80, 1],
+              ] as const) {
+                yield* sleeps.reached(seconds * 1000, registered);
+                yield* TestClock.adjust(`${seconds} seconds`);
+              }
+              yield* gaveUp.seen.reached(1);
+              assert.strictEqual(calls.count(), 4);
+              yield* TestClock.adjust("10 minutes");
+              assert.strictEqual(calls.count(), 4);
+              assert.deepStrictEqual(host.saved, []);
+              busy = false;
+              yield* host.hook("http.request").fn({ request: messages(HI) });
+              yield* host.reloaded.reached(1);
+            }).pipe(Effect.provide(gaveUp.layer))
+          )
         );
-        assert.strictEqual(calls, 5);
+        assert.strictEqual(calls.count(), 5);
         savedIsClaudeY(host.saved);
         assert.strictEqual(host.reloads, 1);
       })
@@ -636,28 +641,26 @@ describe("models", () => {
       Effect.gen(function* () {
         signIn({ access: "tok" });
         const host = fakeHost();
-        let calls = 0;
+        const calls = ticker();
         net.answer = () => {
-          calls += 1;
+          calls.tick();
           return reply({ message: "not allowed" }, { status: 403 });
         };
+        const gaveUp = warned(GAVE_UP);
         yield* run(
           Effect.gen(function* () {
             yield* plugin.make(host.ctx);
-            yield* settleLive;
+            yield* gaveUp.seen.reached(1);
             yield* host.hook("http.request").fn({ request: messages(HI) });
             yield* settleLive;
-          })
+          }).pipe(Effect.provide(gaveUp.layer))
         );
-        assert.strictEqual(calls, 1);
+        assert.strictEqual(calls.count(), 1);
         assert.deepStrictEqual(host.saved, []);
       })
   );
 });
 
-// Kiro caches but says nothing of it: a real reply (2026-10-24) ends with
-// these events and no tokenUsage, so no input, output or cache counts at all.
-// Saying cache_read_input_tokens 0 would read as a cache that never hits.
 const usageOf = (res: Response) =>
   sse(res).pipe(
     Effect.map(
@@ -678,7 +681,6 @@ describe("replies", () => {
         const event: HookEvent = { request: messages(HI) };
         yield* host.hook("http.request").fn(event);
         assertStartsWith(event.request.url, "data:");
-        // what OpenCode's HTTP client gets for the stand-in, which never leaves the process
         const standIn = yield* fetched(event.request);
         const res = yield* respond(host, event, standIn);
         assert.strictEqual(res.status, 401);
@@ -708,7 +710,6 @@ describe("replies", () => {
             })
           )
         );
-        // claude-x's window is 1000 tokens; "OK" is about 1 token
         const usage = yield* usageOf(res);
         assert.deepStrictEqual(usage, { input_tokens: 110, output_tokens: 1 });
       }).pipe(net.reset)
@@ -800,10 +801,6 @@ describe("replies", () => {
   );
 });
 
-// ---- usage: the sidebar's credits, end to end (the rest is in usage.test.ts) -----
-
-// Get-Usage-Limits as Kiro answered it (2026-10-28) for a Kiro Pro account
-// over its limit, the user's own details made up
 const PRO_USAGE = {
   daysUntilReset: null,
   limits: null,
@@ -842,7 +839,6 @@ const PRO_USAGE = {
   userInfo: { email: "someone@example.com", userId: "user-1" },
 };
 
-// answerUsage has Kiro's management API answer usage
 const answerUsage = (usage: Schema.JsonObject) => {
   net.answer = (request) => {
     const path = pathOf(request);
@@ -852,16 +848,15 @@ const answerUsage = (usage: Schema.JsonObject) => {
     return reply(usage);
   };
 };
-// a reply through both hooks, its body read to the end
 const replyIn = Effect.fnUntraced(function* (
   host: FakeHost,
   sessionID: string,
   ...frames: Array<Uint8Array>
 ) {
+  const emitsBefore = host.emits.count();
   const res = yield* ask(host, stream(...frames), { sessionID });
   yield* sse(res);
-  // what a finished reply starts runs beside it
-  yield* Effect.sleep("30 millis");
+  yield* host.emits.reached(emitsBefore + 1);
 });
 const metering = (usage: number) =>
   frame("meteringEvent", { unit: "credit", unitPlural: "credits", usage });
@@ -873,7 +868,6 @@ describe("usage", () => {
       Effect.gen(function* () {
         signIn({ access: "tok" });
         answerUsage(PRO_USAGE);
-        // the plugin loaded in a scope that stays open, as OpenCode keeps it
         const host = fakeHost();
         yield* plugin.make(host.ctx);
         yield* replyIn(
@@ -899,7 +893,6 @@ describe("usage", () => {
         assert.isFalse(host.store.has("credits/ses_b"));
         assertCloseTo(credits.ses_a, 0.341);
         assert.strictEqual(credits.ses_b, 0);
-        // each finished reply tells the sidebar to look again
         assert.deepStrictEqual(host.emitted, ["updated", "updated"]);
       }).pipe(run)
   );

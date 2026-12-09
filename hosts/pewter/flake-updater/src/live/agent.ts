@@ -28,16 +28,12 @@ import type { RepairRequest } from "../agent.ts";
 import { blockedEntries, blockedGlobs } from "../scope.ts";
 
 export interface FixerServerConfig {
-  /** Agent declared in the server's Nix-generated config. */
   readonly agent: string;
-  /** Read-only material for the agent, outside the workspace. */
   readonly contextDir: string;
-  /** `provider/model`, pinned on every session. */
   readonly model: string;
   readonly password: Redacted.Redacted;
   readonly roundTimeout: Duration.Duration;
   readonly url: string;
-  /** The Flake fixer's workspace, outside the Updater's checkout. */
   readonly workspace: string;
 }
 
@@ -71,7 +67,6 @@ const shellAllowed = [
   "diff *",
 ];
 
-// Flags and redirection that write files from otherwise read-only commands.
 const shellWrites = [
   "*--impure*",
   "*>*",
@@ -86,11 +81,6 @@ type Rule = Readonly<{
   resource: string;
 }>;
 
-/**
- * Session rules apply after the agent's own, so these decide. Anything they
- * leave at `ask` is rejected by the Updater; the server's global policies
- * hard-deny the worst cases again.
- */
 const sessionRules = (contextDir: string): ReadonlyArray<Rule> => [
   { action: "*", effect: "ask", resource: "*" },
   { action: "read", effect: "allow", resource: "*" },
@@ -190,7 +180,6 @@ const decodeReport = Schema.decodeEffect(Schema.fromJsonString(RepairReport));
 
 const noIdleTimeout: BunFetchRequestInit = { timeout: false };
 
-/** The JSON object in a reply, tolerating a stray code fence. */
 const jsonObject = (text: string) => {
   const start = Str.indexOf("{")(text);
   const end = Str.lastIndexOf("}")(text);
@@ -224,7 +213,6 @@ const isAssistant = (
   message: SessionMessage.Info
 ): message is SessionMessage.Assistant => message.type === "assistant";
 
-/** Why a finished round cannot be trusted, if it cannot. */
 const roundProblem = (
   messages: ReadonlyArray<SessionMessage.Info>,
   agent: string
@@ -248,7 +236,6 @@ const roundProblem = (
 
   const { error } = idle.value;
 
-  // provider.* covers free-tier limits, auth and unknown models.
   const providerFault =
     error !== undefined && Str.startsWith("provider.")(error.type);
 
@@ -279,8 +266,6 @@ export const layer = Layer.effect(
 
     const mainLock = path.join(config.contextDir, "main.flake.lock");
 
-    // Every ask the session rules leave open is rejected: nobody is there to
-    // answer, and a rule that should allow it belongs in sessionRules.
     const rejectAsks = (sessionID: Session.ID) =>
       client.event.subscribe().pipe(
         Stream.runForEach((event) =>
@@ -342,8 +327,6 @@ export const layer = Layer.effect(
           })
         );
       },
-      // Stop the agent on any unsuccessful end, including the Updater's own
-      // deadline, so it cannot keep editing the workspace after the round.
       (round, sessionID) =>
         Effect.onError(round, () =>
           client.session.interrupt({ sessionID }).pipe(Effect.ignore)

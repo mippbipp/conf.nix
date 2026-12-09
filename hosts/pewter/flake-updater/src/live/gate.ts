@@ -14,7 +14,6 @@ import type { FailedCheck } from "../gate.ts";
 import type { PullRequest } from "../github.ts";
 import { Host } from "../settings.ts";
 
-// The rollup tags entries with __typename; the fields alone tell them apart.
 const CheckRun = Schema.Struct({
   conclusion: Schema.String,
   detailsUrl: Schema.String,
@@ -43,8 +42,7 @@ const RuleParameters = Schema.Struct({
   required_status_checks: Schema.optionalKey(RequiredChecks),
 });
 
-// Only required_status_checks rules carry the list; the other rule types are
-// decoded so the filter below can drop them.
+// Only required_status_checks rules carry the list.
 const BranchRule = Schema.Struct({
   parameters: Schema.optionalKey(RuleParameters),
   type: Schema.String,
@@ -119,7 +117,6 @@ const requiredContexts = (rules: ReadonlyArray<Rule>) => {
   return Arr.flatMap(statusRules, contextsOf);
 };
 
-/** Polls the PR's status rollup until every check main requires has finished. */
 export const layer = Layer.effect(
   Gate,
   Effect.gen(function* () {
@@ -127,7 +124,6 @@ export const layer = Layer.effect(
     const { run } = yield* Shell;
     const env = { GH_TOKEN: Redacted.value(host.token) };
 
-    // GitHub's API has bad minutes; a poll should not fail the whole run.
     const request = (args: ReadonlyArray<string>) => {
       const toError = fail(describe(args));
 
@@ -140,7 +136,6 @@ export const layer = Layer.effect(
     const gh = (args: ReadonlyArray<string>) =>
       request([...args, "--repo", host.repo]);
 
-    // Read per verdict so a ruleset edit applies on the next round.
     const required = Effect.fn("Gate.required")(function* () {
       // `gh api` takes no --repo flag.
       const output = yield* request([
@@ -201,8 +196,6 @@ export const layer = Layer.effect(
         const checks = Arr.map(state.statusCheckRollup, describeCheck);
         const names = Arr.map(checks, (check) => check.name);
 
-        // A check from another workflow can register after the gate's own
-        // checks finish, so wait until every required one is listed.
         const decided =
           state.headRefOid === sha &&
           Arr.every(contexts, (context) => Arr.contains(names, context)) &&

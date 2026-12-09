@@ -1,7 +1,3 @@
-// How the plugin sends Kiro and AWS requests: with tracing off, and with a
-// deadline that names the host. Apart from kiro.ts so the desktop GUI, which
-// has no effect/http, can import kiro.ts.
-
 import { Cause, Effect, Tracer } from "effect";
 import { HttpClient, type HttpClientRequest } from "effect/http";
 
@@ -19,8 +15,6 @@ export const send = (
     Effect.provideService(Tracer.DisablePropagation, true)
   );
 
-// deadline fails an effect that runs longer than seconds with a TimeoutError
-// that names url's host
 export const deadline =
   (url: string, seconds: number) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>

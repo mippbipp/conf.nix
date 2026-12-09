@@ -9,7 +9,6 @@ export class NixError extends Schema.TaggedError<
 export class Nix extends Context.Service<
   Nix,
   {
-    /** `nix flake update` in the Updater's checkout. */
     readonly update: Effect.Effect<void, NixError>;
   }
 >()("flake-updater/nix") {}

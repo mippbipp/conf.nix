@@ -28,7 +28,6 @@ import type { CommittedRound, RoundOutcome } from "./repair-round.ts";
 import { Settings } from "./settings.ts";
 import type { UpdaterSettings } from "./settings.ts";
 
-/** Repair progress within one run, shown in the PR body and issues. */
 interface Progress {
   readonly failures: ReadonlyArray<CheckFailure>;
   readonly rounds: number;
@@ -44,7 +43,6 @@ const noProgress: Progress = {
 const sessionLink = (settings: UpdaterSettings, session: string) =>
   `\`${session}\` on ${settings.sessionUrl}`;
 
-/** Everything the branch, both locks and the open issues record. */
 const readBranch = Effect.fn("Updater.readBranch")(function* (main: FlakeLock) {
   const git = yield* Git;
   const github = yield* GitHub;
@@ -57,16 +55,11 @@ const readBranch = Effect.fn("Updater.readBranch")(function* (main: FlakeLock) {
   });
 });
 
-/** The PR under repair and main's lock, fixed for the whole run. */
 interface Target {
   readonly main: FlakeLock;
   readonly pr: PullRequest;
 }
 
-/**
- * Regenerates the PR body and merge settings from the branch itself, so a
- * run that died halfway leaves nothing the next run cannot rebuild.
- */
 const syncPr = Effect.fn("Updater.syncPr")(function* (
   target: Target,
   progress: Progress
@@ -95,7 +88,6 @@ const findIssue = Effect.fn("Updater.findIssue")(function* (title: string) {
   return Arr.findFirst(issues, (issue) => issue.title === title);
 });
 
-/** One open issue per subject: later reports become comments. */
 const reportIssue = Effect.fn("Updater.reportIssue")(function* (
   title: string,
   body: string
@@ -109,7 +101,6 @@ const reportIssue = Effect.fn("Updater.reportIssue")(function* (
   });
 });
 
-/** Closes held-back issues whose input main has moved past. */
 const closeLandedIssues = Effect.fn("Updater.closeLandedIssues")(function* (
   main: FlakeLock
 ) {
@@ -161,7 +152,6 @@ const closeRepairIssue = Effect.fn("Updater.closeRepairIssue")(function* (
   }
 });
 
-/** Files a held-back issue for each input a committed round reverted. */
 const reportHeldBack = Effect.fn("Updater.reportHeldBack")(function* (
   target: Target,
   progress: Progress,
@@ -197,13 +187,9 @@ const agentFailure = (error: AgentError) =>
     ? `the Flake fixer could not run: ${error.message}`
     : `the Flake fixer failed: ${error.message}`;
 
-/** What one pass of the repair loop decided. */
 interface Step {
-  /** The gate is green. */
   readonly done: boolean;
-  /** Why the Updater discarded the round, for the next prompt. */
   readonly feedback: Option.Option<string>;
-  /** Stop and report this reason. */
   readonly stop: Option.Option<string>;
 }
 
@@ -219,13 +205,11 @@ const carryOn = (feedback: Option.Option<string>): Step => ({
   stop: Option.none(),
 });
 
-/** Records a round's outcome and decides what the loop does next. */
 const settle = Effect.fn("Updater.settle")(function* (
   target: Target,
   state: Ref.Ref<Progress>,
   outcome: RoundOutcome
 ) {
-  // Keep the session so the failure issue links to what the agent tried.
   const session = roundOutcome.$is("AgentFailed")(outcome)
     ? Option.fromUndefinedOr(outcome.error.session)
     : Option.some(outcome.session);
@@ -252,7 +236,6 @@ const settle = Effect.fn("Updater.settle")(function* (
   });
 });
 
-/** One gate verdict, and one repair round if the stop rules allow it. */
 const step = Effect.fn("Updater.step")(function* (
   target: Target,
   state: Ref.Ref<Progress>,
@@ -305,10 +288,6 @@ const step = Effect.fn("Updater.step")(function* (
   return yield* settle(target, state, outcome);
 });
 
-/**
- * Waits for the gate and runs repair rounds until it is green, a stop rule
- * fires, or the round cap is spent.
- */
 const repair = Effect.fn("Updater.repair")(function* (
   target: Target,
   state: Ref.Ref<Progress>
@@ -375,7 +354,6 @@ export const run = Effect.fn("Updater.run")(function* () {
 
   yield* syncPr(target, noProgress);
 
-  // Repair rounds run only when the Flake fixer is configured.
   const agent = yield* Effect.serviceOption(Agent);
 
   if (Option.isNone(agent)) {

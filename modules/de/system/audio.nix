@@ -8,7 +8,6 @@
     alsa.enable = true;
     alsa.support32Bit = true;
     pulse.enable = true;
-    # @see https://discourse.nixos.org/t/bluetooh-not-working/48430/3
     wireplumber.configPackages = [
       (pkgs.writeTextDir "share/wireplumber/wireplumber.conf.d/10-bluez.conf" ''
         monitor.bluez.properties = {

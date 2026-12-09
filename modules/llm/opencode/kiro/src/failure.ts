@@ -1,7 +1,3 @@
-// What OpenCode is told when Kiro or the network says no: the status and
-// message OpenCode acts on, and the Anthropic-style error response that
-// carries them.
-
 import {
   Array as Arr,
   Cause,
@@ -12,8 +8,6 @@ import {
 } from "effect";
 import { HttpClientError } from "effect/http";
 
-// SignInError is a sign-in that is missing or that Kiro refused; OpenCode
-// is told 401.
 export class SignInError extends Schema.TaggedError<
   SignInError,
   { readonly brand: unique symbol }
@@ -21,8 +15,6 @@ export class SignInError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-// RefreshError is a refresh that got no usable answer; OpenCode is told 502
-// and retries.
 export class RefreshError extends Schema.TaggedError<
   RefreshError,
   { readonly brand: unique symbol }
@@ -30,8 +22,6 @@ export class RefreshError extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-// KiroApiError is a call to Kiro's management API that failed: Kiro's
-// status and body when it answered, 502 when it didn't.
 export class KiroApiError extends Schema.TaggedError<
   KiroApiError,
   { readonly brand: unique symbol }
@@ -40,8 +30,6 @@ export class KiroApiError extends Schema.TaggedError<
   message: Schema.String,
   status: Schema.Finite,
 }) {
-  // fromReply is the error for an answer that wasn't OK, in Kiro's words
-  // when its body has a message
   public static fromReply(status: number, body: string) {
     const said = readErrorBody(body)?.message ?? "";
     return KiroApiError.make({
@@ -67,7 +55,6 @@ export interface Failure {
   status: number;
 }
 
-// Kiro's error bodies, and its event stream's exceptions
 const ErrorBody = Schema.Struct({
   message: Schema.optional(Schema.NullOr(Schema.String)),
   Message: Schema.optional(Schema.NullOr(Schema.String)),
@@ -79,7 +66,6 @@ const decodeErrorBody = Schema.decodeUnknownOption(
 const readErrorBody = (body: string) =>
   Option.getOrUndefined(decodeErrorBody(body));
 
-// kiroSaid is what Kiro's error says: its message and reason, or the body as it is
 function kiroSaid(body: string) {
   const error = readErrorBody(body);
   const message = error?.message ?? "";
@@ -91,7 +77,6 @@ function kiroSaid(body: string) {
   return Str.trim(body);
 }
 
-// a squashed Cause: an Error's message, or what else failed as text
 const messageOf = (cause: unknown) =>
   (Predicate.isError(cause) && cause.message) || String(cause);
 
@@ -146,8 +131,6 @@ const KINDS = [
   },
 ] as const;
 
-// classify gives a Kiro failure the status and words OpenCode acts on, with
-// what Kiro said kept at the end.
 function classify(status: number, said: string, type: string): Failure {
   const tail = said === "" ? "" : `. Kiro said: ${said}`;
   const all = `${type} ${said}`;
@@ -174,8 +157,6 @@ function classify(status: number, said: string, type: string): Failure {
   return { message: `Kiro answered HTTP ${status}${tail}`, status };
 }
 
-// fromReply is the failure for an HTTP error Kiro answered with. A
-// Retry-After Kiro sent goes on to OpenCode.
 export function fromReply(
   status: number,
   body: string,
@@ -189,8 +170,6 @@ export function fromReply(
     : failure;
 }
 
-// fromException is the failure for an exception in Kiro's event stream:
-// its kind's status, or a server error that names a kind not known.
 export function fromException(
   type: string | undefined,
   payload: string
@@ -210,7 +189,6 @@ export function fromException(
   );
 }
 
-// fromCause is the failure for an Effect that failed on a request.
 export function fromCause(cause: Cause.Cause<unknown>): Failure {
   const error = Cause.squash(cause);
   if (Schema.is(SignInError)(error)) {
@@ -228,8 +206,6 @@ export function fromCause(cause: Cause.Cause<unknown>): Failure {
   if (HttpClientError.isHttpClientError(error)) {
     return { message: `Couldn't reach Kiro: ${error.message}`, status: 502 };
   }
-  // anything else is this plugin failing on the request, and a retry would
-  // fail the same way
   return {
     message: `The Kiro plugin failed on this request: ${messageOf(error)}`,
     retry: false,
@@ -237,14 +213,11 @@ export function fromCause(cause: Cause.Cause<unknown>): Failure {
   };
 }
 
-// brokeOff is a reply body that failed before its end
 export const brokeOff = (why: string): Failure => ({
   message: `Kiro's reply broke off before it finished: ${why}`,
   status: 502,
 });
 
-// fromBody is the failure for a reply body that failed partway: a stall,
-// a 504 OpenCode retries, when nothing arrived for idleSeconds
 export function fromBody(
   cause: Cause.Cause<unknown>,
   idleSeconds: number
@@ -259,13 +232,11 @@ export function fromBody(
   return brokeOff(messageOf(error));
 }
 
-// emptyReply is a reply that ended before its first event
 export const emptyReply: Failure = {
   message: "Kiro ended its reply without sending anything",
   status: 502,
 };
 
-// Anthropic's error type for each status
 const ERROR_TYPES = new Map([
   [400, "invalid_request_error"],
   [401, "authentication_error"],
@@ -278,14 +249,11 @@ const ERROR_TYPES = new Map([
   [529, "overloaded_error"],
 ]);
 
-// toError is the failure as the error object of an Anthropic Messages
-// response or SSE error event
 export const toError = (failure: Failure) => ({
   message: failure.message,
   type: ERROR_TYPES.get(failure.status) ?? "api_error",
 });
 
-// toResponse is the failure as an Anthropic Messages error response
 export function toResponse(failure: Failure) {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (failure.retryAfter !== undefined && failure.retryAfter !== "") {

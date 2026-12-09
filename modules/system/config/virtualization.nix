@@ -5,12 +5,7 @@
   ...
 }:
 let
-  # Declarative libvirt networks. Each entry becomes an /etc XML definition plus
-  # a oneshot unit (below) that defines, autostarts, and starts it, so a fresh
-  # machine has the network before any guest needs it.
   libvirtNetworks = {
-    # Isolated network: no <forward>, so guests reach each other but not the
-    # host LAN or the internet. For throwaway VMs.
     sandbox = ''
       <network>
         <name>sandbox</name>
@@ -23,10 +18,6 @@ let
         </ip>
       </network>
     '';
-    # NAT network: guests reach the internet through the host. This replaces the
-    # stock libvirt "default" network, now declared here so it is reproducible
-    # instead of living as imperative state under /var/lib. UUID and MAC are
-    # pinned so the definition is deterministic across machines.
     default = ''
       <network>
         <name>default</name>
@@ -47,11 +38,6 @@ let
     name: xml: lib.nameValuePair "libvirt/qemu/networks/${name}.xml" { text = xml; }
   ) libvirtNetworks;
 
-  # One oneshot unit per network. Ride along with libvirtd instead of pulling it
-  # in: keying off libvirtd.service (not multi-user.target) keeps a network only
-  # throwaway VMs need off the critical path to graphical.target, while still
-  # guaranteeing it is defined before any guest can need it, because anything
-  # that talks to libvirt starts the daemon first.
   mkNetUnit = name: {
     description = "Apply libvirt network '${name}'";
     after = [
@@ -70,21 +56,12 @@ let
       pkgs.coreutils
     ];
     script = ''
-      # Wait for libvirtd to be ready (socket activation can lag)
-      for i in {1..30}; do
-        if virsh --connect qemu:///system uri >/dev/null 2>&1; then
-          break
-        fi
-        sleep 1
-      done
       if ! virsh --connect qemu:///system net-info ${name} >/dev/null 2>&1; then
         virsh --connect qemu:///system net-define /etc/libvirt/qemu/networks/${name}.xml
       fi
-      # Reassert autostart and active state every boot; both are idempotent and
-      # cover networks that were defined outside this unit.
-      virsh --connect qemu:///system net-autostart ${name} || true
+      virsh --connect qemu:///system net-autostart ${name}
       if ! virsh --connect qemu:///system net-info ${name} | grep -q "Active:.*yes"; then
-        virsh --connect qemu:///system net-start ${name} || true
+        virsh --connect qemu:///system net-start ${name}
       fi
     '';
   };
@@ -92,9 +69,9 @@ in
 {
   environment = {
     sessionVariables = {
-      LIBVIRT_DEFAULT_URI = "qemu:///system"; # attaches to system libvirtd daemon
-      DOCKER_HOST = "unix://\${XDG_RUNTIME_DIR}/podman/podman.sock"; # use podman with dockerCompat
-      ZSH_DISABLE_COMPFIX = "true"; # completions live in /nix/store so don't try to chmod them
+      LIBVIRT_DEFAULT_URI = "qemu:///system";
+      DOCKER_HOST = "unix://\${XDG_RUNTIME_DIR}/podman/podman.sock";
+      ZSH_DISABLE_COMPFIX = "true";
     };
     systemPackages = with pkgs; [
       libvirt
@@ -105,31 +82,20 @@ in
       virt-viewer
     ];
 
-    # expose nix binaries to distrobox containers
     etc = {
       "distrobox/distrobox.conf".text = ''
         container_additional_volumes="/nix/store:/nix/store:ro /etc/profiles/per-user:/etc/profiles/per-user:ro /etc/static/profiles/per-user:/etc/static/profiles/per-user:ro"
       '';
     }
-    # define libvirt VM networks
     // libvirtNetworkEtc;
   };
   programs.virt-manager.enable = true;
 
   systemd.services = {
-    # libvirtd.socket is WantedBy=sockets.target, so the socket is already
-    # listening at boot and nixpkgs' own multi-user.target membership is
-    # redundant. Dropping it hands the daemon start to whoever first
-    # connects (virt-manager, virsh, or quickemu).
     libvirtd.wantedBy = lib.mkForce [ ];
 
-    # Generating the CDI spec costs boot time and blocks on
-    # `udevadm settle` waiting for GPU device nodes that are usually not needed
-    # yet. The unit is already `requiredBy podman.service`, so dropping it from
-    # multi-user.target leaves it running on first container start instead.
     nvidia-container-toolkit-cdi-generator.wantedBy = lib.mkForce [ ];
   }
-  # One libvirt-<name>-net oneshot per declared network.
   // lib.mapAttrs' (
     name: _: lib.nameValuePair "libvirt-${name}-net" (mkNetUnit name)
   ) libvirtNetworks;
@@ -140,15 +106,15 @@ in
       enable = true;
       qemu = {
         runAsRoot = false;
-        swtpm.enable = true; # if guests need TPM support
-        vhostUserPackages = [ pkgs.virtiofsd ]; # fs server for fast host dir to guest mounts
+        swtpm.enable = true;
+        vhostUserPackages = [ pkgs.virtiofsd ];
       };
     };
     podman = {
       enable = true;
-      dockerCompat = true; # docker alias
-      dockerSocket.enable = true; # routed to podman with DOCKER_HOST set above
-      defaultNetwork.settings.dns_enabled = true; # containers can resolve each other's hostnames
+      dockerCompat = true;
+      dockerSocket.enable = true;
+      defaultNetwork.settings.dns_enabled = true;
     };
     oci-containers = {
       backend = "podman";
@@ -161,5 +127,5 @@ in
     "libvirtd"
   ];
 
-  hardware.nvidia-container-toolkit.enable = true; # for podman
+  hardware.nvidia-container-toolkit.enable = true;
 }

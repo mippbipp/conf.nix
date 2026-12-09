@@ -1,9 +1,5 @@
-// The usage tracker through its exports, on a fake host: storage in memory
-// and an RPC that records its handler and the events it emits. The account
-// is a fake KiroAccount that counts its usage reads, and the clock is
-// TestClock's, so the account's cache times out only when a test says.
-
 import { assert, describe, it } from "@effect/vitest";
+import type { RpcHandlers } from "@opencode/plugin/effect/rpc";
 import {
   Array as Arr,
   Deferred,
@@ -16,11 +12,11 @@ import { TestClock } from "effect/testing";
 
 import { KiroAccount } from "../src/account.ts";
 import { KiroApiError } from "../src/failure.ts";
-import type { AccountUsage, UsageAnswer } from "../src/rpc.ts";
+import type { AccountUsage, KiroRpc } from "../src/rpc.ts";
 import { type Host as UsageHost, make as makeUsage } from "../src/usage.ts";
 import { assertCloseTo } from "./assert.ts";
+import { ticker } from "./signal.ts";
 
-// the account as the sidebar is told it, its numbers made up
 const ACCOUNT: AccountUsage = {
   allowances: [{ limit: 1000, name: "Credits", used: 12 }],
   checkedAt: 1_793_000_000_000,
@@ -28,51 +24,50 @@ const ACCOUNT: AccountUsage = {
   resetsAt: 1_793_491_200_000,
 };
 
-// a KiroAccount whose usage reads are counted; read is what the next one gives
 function fakeAccount() {
   const unused = Effect.die("the tracker doesn't call this");
-  // a test can swap in a failing read
   const read: Effect.Effect<AccountUsage, KiroApiError> =
     Effect.succeed(ACCOUNT);
-  const fake = { read, reads: 0 };
+  const fake = { read, reads: 0, started: ticker() };
   const service = KiroAccount.of({
     credentials: () => unused,
     models: unused,
     usage: Effect.suspend(() => {
       fake.reads += 1;
+      fake.started.tick();
       return fake.read;
     }),
   });
   return Object.assign(fake, { service });
 }
 
-// the RPC's usage handler, as the tracker registers it
-type Handler = (
-  input: { sessionIDs: Array<string> },
-  context: unknown
-) => Effect.Effect<UsageAnswer>;
+type Handler = RpcHandlers<typeof KiroRpc>["usage"];
+const noErrors = (): never => {
+  throw new Error("the usage method declares no errors");
+};
 
-// the host: storage in memory, the RPC's usage handler, and the events it
-// emitted. With registers false, registering the RPC fails. holdNextRead
-// makes the next storage read answer only once its gate is done, with the
-// value storage held when it was asked, as a slow storage would.
 function fakeHost(registers = true) {
   const store = new Map<string, Schema.Json>();
   const emitted: Array<string> = [];
   const handlers: Array<Handler> = [];
   const gates: Array<Deferred.Deferred<boolean>> = [];
+  const held = ticker();
+  const stored = ticker();
+  const emits = ticker();
   const host: UsageHost = {
     rpc: {
       register: (_definition, registered) =>
         registers
           ? Effect.sync(() => {
-              // SAFETY: the tracker registers only KiroRpc, whose one method is usage
-              handlers.push((registered as { readonly usage: Handler }).usage);
+              handlers.push(registered.usage);
               return {
                 dispose: Effect.void,
                 events: {
                   emit: (...[name]) =>
-                    Effect.sync(() => void emitted.push(name)),
+                    Effect.sync(() => {
+                      emitted.push(name);
+                      emits.tick();
+                    }),
                 },
               };
             })
@@ -85,27 +80,38 @@ function fakeHost(registers = true) {
           const gate = gates.shift();
           return gate === undefined
             ? Effect.succeed(value)
-            : Deferred.await(gate).pipe(Effect.as(value));
+            : Effect.sync(() => held.tick()).pipe(
+                Effect.andThen(Deferred.await(gate)),
+                Effect.as(value)
+              );
         }),
-      set: (key, value) => Effect.sync(() => void store.set(key, value)),
+      set: (key, value) =>
+        Effect.sync(() => {
+          store.set(key, value);
+          stored.tick();
+        }),
     },
   };
   return {
     ask: (...sessionIDs: Array<string>) =>
       Effect.fromOption(Arr.last(handlers)).pipe(
         Effect.orDie,
-        Effect.flatMap((handler) => handler({ sessionIDs }, {}))
+        Effect.flatMap((handler) =>
+          handler({ sessionIDs }, { error: noErrors })
+        )
       ),
+    emits,
     emitted,
+    held,
     holdNextRead: (gate: Deferred.Deferred<boolean>) => {
       gates.push(gate);
     },
     host,
     store,
+    stored,
   };
 }
 
-// effect run in a scope that stays open while it runs, as the plugin's does
 const run = <A, E>(
   account: ReturnType<typeof fakeAccount>,
   effect: Effect.Effect<A, E, KiroAccount | Scope.Scope>
@@ -114,9 +120,6 @@ const run = <A, E>(
     Effect.scoped,
     Effect.provideService(KiroAccount, account.service)
   );
-
-// what record starts runs beside the test, so each step gives it a moment
-const settle = TestClock.withLive(Effect.sleep("10 millis"));
 
 describe("the usage tracker", () => {
   it.effect(
@@ -130,9 +133,9 @@ describe("the usage tracker", () => {
           Effect.gen(function* () {
             const tracker = yield* makeUsage(fake.host);
             yield* tracker.record("ses_a", { credits: 0.091 });
-            yield* settle;
+            yield* fake.emits.reached(1);
             yield* tracker.record("ses_a", { credits: 0.25 });
-            yield* settle;
+            yield* fake.emits.reached(2);
             return yield* fake.ask("ses_a", "ses_b");
           })
         );
@@ -142,7 +145,6 @@ describe("the usage tracker", () => {
         assert.strictEqual(answer.credits.ses_b, 0);
         assertCloseTo(fake.store.get("credits/ses_a"), 0.341);
         assert.isFalse(fake.store.has("credits/ses_b"));
-        // each reply tells the sidebar to look again
         assert.deepStrictEqual(fake.emitted, ["updated", "updated"]);
       })
   );
@@ -159,7 +161,7 @@ describe("the usage tracker", () => {
           Effect.gen(function* () {
             const tracker = yield* makeUsage(fake.host);
             yield* tracker.record("ses_old", { credits: 1 });
-            yield* settle;
+            yield* fake.stored.reached(1);
             return yield* fake.ask("ses_old");
           })
         );
@@ -255,17 +257,16 @@ describe("the usage tracker", () => {
         const out = yield* run(
           account,
           Effect.gen(function* () {
-            // the read Kiro hasn't answered yet
             const gate = yield* Deferred.make<AccountUsage>();
             account.read = Deferred.await(gate);
             const tracker = yield* makeUsage(fake.host);
             yield* tracker.record("ses_a", { credits: 1 });
-            yield* settle;
+            yield* account.started.reached(1);
             yield* tracker.record("ses_a", { credits: 2 });
-            yield* settle;
+            yield* fake.stored.reached(2);
             const during = { emitted: [...fake.emitted], reads: account.reads };
             yield* Deferred.succeed(gate, ACCOUNT);
-            yield* settle;
+            yield* fake.emits.reached(1);
             return { answer: yield* fake.ask("ses_a"), during };
           })
         );
@@ -289,15 +290,14 @@ describe("the usage tracker", () => {
             const tracker = yield* makeUsage(fake.host);
             const gate = yield* Deferred.make<boolean>();
             fake.holdNextRead(gate);
-            // the sidebar asks first, and storage answers it after the reply
             const asking = yield* Effect.forkChild(fake.ask("ses_a"));
-            yield* settle;
+            yield* fake.held.reached(1);
             yield* tracker.record("ses_a", { credits: 1 });
-            yield* settle;
+            yield* fake.stored.reached(1);
             yield* Deferred.succeed(gate, true);
             const late = yield* Fiber.join(asking);
             yield* tracker.record("ses_a", { credits: 2 });
-            yield* settle;
+            yield* fake.stored.reached(2);
             return late;
           })
         );
@@ -317,7 +317,7 @@ describe("the usage tracker", () => {
           Effect.gen(function* () {
             const tracker = yield* makeUsage(fake.host);
             yield* tracker.record("ses_a", { credits: 0.5 });
-            yield* settle;
+            yield* fake.stored.reached(1);
           })
         );
         assert.strictEqual(fake.store.get("credits/ses_a"), 0.5);

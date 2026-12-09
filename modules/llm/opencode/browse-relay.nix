@@ -31,7 +31,6 @@ in
 
   systemd = lib.mkMerge [
     (lib.mkIf isBrowserHost {
-      # The firewall admits this port from tailscale0 only (trustedInterfaces).
       sockets.browse-relay-tailnet = {
         description = "browse relay for other tailnet hosts";
         wantedBy = [ "sockets.target" ];
@@ -73,9 +72,6 @@ in
     })
   ];
 
-  # The relay lives on the browser host, so neither the MCP server (started
-  # by opencode's unit, without the session's variables) nor the CLI should
-  # start a local one when it's unreachable.
   home-manager.users.${username} = lib.mkIf (!isBrowserHost) {
     programs.opencode.settings.mcp.servers.browse.environment.OPENCODE_BROWSER_AUTOSTART = "0";
     home.sessionVariables.OPENCODE_BROWSER_AUTOSTART = "0";

@@ -9,8 +9,6 @@ const User = Schema.Struct({
   rest_id: Schema.String,
 });
 
-// Suspended or deleted accounts can come back without a User result; they
-// are skipped rather than failing the page.
 const UserResults = Schema.Struct({
   result: Schema.optionalKey(Schema.Unknown),
 });
@@ -62,7 +60,6 @@ const accountOf = (content: typeof Entry.Type.content) =>
     ? Option.map(decodeUser(content.itemContent.user_results.result), toAccount)
     : Option.none();
 
-/** Decodes the body of X's `BlockedAccountsAll` GraphQL response. */
 export const decodeBlockedPage = Effect.fn("decodeBlockedPage")(function* (
   body: string
 ) {

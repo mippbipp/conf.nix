@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Verification helper for the conf.nix fleet. Run `vf help` for usage.
 set -euo pipefail
 
 repo="$(git rev-parse --show-toplevel 2>/dev/null)" || {

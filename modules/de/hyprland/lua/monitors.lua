@@ -24,7 +24,6 @@ local function external_monitor_name()
 	end
 end
 
--- applied on config reloads
 for _, m in ipairs(hl.get_monitors()) do
 	apply_monitor_spec(m)
 end
@@ -33,7 +32,6 @@ if m_name then
 	bind_workspaces(m_name)
 end
 
--- applied when monitors are connected
 hl.on("monitor.added", function(m)
 	if not m or not m.name then
 		return
@@ -42,7 +40,6 @@ hl.on("monitor.added", function(m)
 	if is_internal(m) then
 		return
 	end
-	-- Keep workspaces on the first external monitor; ignore later externals.
 	for _, existing in ipairs(hl.get_monitors()) do
 		if existing.name ~= m.name and not is_internal(existing) then
 			return

@@ -1,16 +1,3 @@
-# Tailnet expose interface (mechanism: Tailscale Serve HTTPS).
-#
-# Transport (./default.nix) stays fleet-wide; features declare exposes here
-# instead of hand-rolling serve units. Port allocation is data now, so
-# collisions fail evaluation.
-#
-# Two shapes behind one interface:
-# - backend != null: this module generates the `<name>-serve` oneshot mapping
-#   unit (`tailscale serve --bg --https=<port> <backend>`, as root).
-# - backend == null: the app manages its own mapping (e.g. t3code
-#   `--tailscale-serve` runs as $username and calls tailscale itself). The
-#   expose only reserves the port for collision detection; ordering/operator
-#   stay in the feature's backend unit.
 {
   config,
   lib,
@@ -68,11 +55,9 @@ in
           wantedBy = [ "multi-user.target" ];
           after = [
             "tailscaled.service"
-            "tailscaled-set.service" # operator grant lands before a user-managed mapping needs it
+            "tailscaled-set.service"
           ]
           ++ e.dependsOn;
-          # Re-run whenever these services restart to reset state; e.g. the tailscale serve mapping
-          # otherwise persists in tailscaled state until `tailscale serve --https=<port> off`.
           partOf = [ "tailscaled.service" ] ++ e.dependsOn;
           path = [ pkgs.tailscale ];
           # tailscaled is systemd-active before its backend reaches Running, so

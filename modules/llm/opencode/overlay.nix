@@ -2,12 +2,9 @@
 {
   nixpkgs.overlays = [
     (final: prev: {
-      # kiro-cli on opencode's PATH, so the Kiro plugin can have it refresh its
-      # sign-in.
       opencode = final.symlinkJoin {
         name = "opencode-${prev.opencode.version}";
         paths = [ prev.opencode ];
-        # Binary, because opencode-desktop rejects a script as its bundled CLI.
         nativeBuildInputs = [ final.makeBinaryWrapper ];
         postBuild = ''
           wrapProgram $out/bin/opencode \
@@ -26,12 +23,10 @@
         };
       };
 
-      # The one pin for @opencode/browse, used by the MCP server and x-blocklist.
       opencode-browse = final.writeShellApplication {
         name = "browse";
         runtimeInputs = [
           final.bun
-          # The CLI's shebang is `node` and it uses node:sqlite, so bunx runs it with node.
           final.nodejs
           final.bash
           final.coreutils

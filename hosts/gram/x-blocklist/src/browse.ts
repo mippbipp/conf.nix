@@ -2,7 +2,6 @@ import type { PlatformError } from "effect";
 import { Context, Effect, Layer, Schema, Stream, String as Str } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-/** A `browse` tool call failed, or the CLI couldn't start. */
 export class BrowseError extends Schema.TaggedError<
   BrowseError,
   { readonly brand: unique symbol }
@@ -11,22 +10,16 @@ export class BrowseError extends Schema.TaggedError<
   tool: Schema.String,
 }) {}
 
-// Tool arguments are plain JSON values, so stringify cannot throw.
-// oxlint-disable-next-line effecttsgo/global-json -- see above
+// oxlint-disable-next-line effecttsgo/global-json -- tool arguments are plain JSON values, so stringify cannot throw
 const toJson = (value: Schema.Json): string => JSON.stringify(value);
 
 const collect = (
   stream: Stream.Stream<Uint8Array, PlatformError.PlatformError>
 ) => Stream.mkString(Stream.decodeText(stream));
 
-/**
- * The browse CLI's tools, which drive the logged-in Helium through the
- * browse relay: `browse <tool> --json '<args>'`.
- */
 export class Browse extends Context.Service<
   Browse,
   {
-    /** Calls one tool and returns the JSON it printed. */
     readonly call: (
       tool: string,
       args: Schema.Json
@@ -66,7 +59,6 @@ export class Browse extends Context.Service<
       ) {
         const output = yield* exec(tool, args);
 
-        // browse prints a failed call's error on stdout.
         if (output.exitCode !== 0) {
           return yield* BrowseError.make({
             message: Str.trim(`${output.stdout}\n${output.stderr}`),

@@ -24,7 +24,6 @@ const details = (summary: string, text: string) => [
 export interface HeldBackReport {
   readonly failures: ReadonlyArray<CheckFailure>;
   readonly input: string;
-  /** From `heldBackMarker`, so a later run can tell when the update landed. */
   readonly marker: string;
   readonly pr: number;
   readonly reason: string;

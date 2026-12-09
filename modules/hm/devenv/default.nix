@@ -49,12 +49,10 @@
     SCCACHE_CACHE_SIZE = "50G";
     NODE_COMPILE_CACHE = "$HOME/.cache/nodejs-compile-cache";
 
-    # Go
     GOPATH = "$HOME/go";
     GOBIN = "$HOME/go/bin";
     GOPROXY = "direct";
 
-    # nvim marksman
     DOTNET_SYSTEM_GLOBALIZATION_INVARIANT = 1;
   };
 
@@ -91,7 +89,6 @@
       initContent =
         let
           zshConfig = ''
-            # Source personal configurations if they exist
             if [ -f $HOME/.zshrc-personal ]; then
               source $HOME/.zshrc-personal
             fi

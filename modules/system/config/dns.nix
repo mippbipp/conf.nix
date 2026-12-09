@@ -1,12 +1,3 @@
-# Single owner for fleet DNS resolution policy.
-#
-# Standard hosts get the Host-local resolver: systemd-resolved forwarding
-# `~.` to NextDNS over DoT with per-host endpoint attribution. The host on
-# the corporate network (isWorkPc Role flag) refuses the Tailnet global
-# nameserver and routes MagicDNS only, because that network blocks NextDNS
-# even over DoH (see ADR-0012). The Tailnet global nameserver itself stays declared in the
-# Tailnet policy file; the dns-profile-sync flake check asserts the profile
-# still matches on both sides of that seam.
 {
   pkgs,
   lib,
@@ -32,13 +23,7 @@ in
       "systemd-resolved.service"
     ];
     wants = [ "tailscaled.service" ];
-    # Don't block multi-user.target on Tailscale being Running: that adds
-    # ~3s to the boot critical chain and trips WSL's 10s init timeout
-    # (`wsl.wslConf.boot.initTimeout`). Attach to tailscaled instead so
-    # this starts alongside multi-user completion, and re-runs on
-    # `systemctl restart tailscaled` via partOf.
     wantedBy = [ "tailscaled.service" ];
-    # Re-run whenever tailscaled restarts
     partOf = [ "tailscaled.service" ];
     # tailscaled.service being active does not mean configured: its startup
     # DNS reconfig (accept-dns=false enforces empty state) runs during
@@ -54,16 +39,13 @@ in
       Type = "oneshot";
       RemainAfterExit = true;
       Restart = "on-failure";
-      # Poll fast: attempts are ~100ms fail-fast probes, and polling stops
-      # for good on first success, so this only costs a few forks per boot
-      # while shrinking the Running -> routes gap to ~2s.
       RestartSec = 2;
       ExecStart = pkgs.writeShellScript "tailscale-dns-split" ''
         status=$(${pkgs.tailscale}/bin/tailscale status --json 2>/dev/null)
         state=$(echo "$status" | ${pkgs.jq}/bin/jq -r '.BackendState // empty')
         suffix=$(echo "$status" | ${pkgs.jq}/bin/jq -r '.MagicDNSSuffix // empty')
-        [ "$state" = "Running" ] || exit 1 # not configured yet; retry via systemd
-        [ -n "$suffix" ] && [ "$suffix" != "." ] || exit 1 # retry via systemd
+        [ "$state" = "Running" ] || exit 1
+        [ -n "$suffix" ] && [ "$suffix" != "." ] || exit 1
 
         ${pkgs.systemd}/bin/resolvectl dns tailscale0 100.100.100.100
         ${pkgs.systemd}/bin/resolvectl domain tailscale0 "~ts.net" "$suffix"

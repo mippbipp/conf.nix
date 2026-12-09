@@ -1,5 +1,5 @@
 terraform {
-  required_version = ">= 1.6" # floor for import blocks; aligns with terraform/tailscale
+  required_version = ">= 1.6"
   required_providers {
     cloudflare = {
       source  = "cloudflare/cloudflare"
@@ -8,20 +8,20 @@ terraform {
   }
 }
 
-provider "cloudflare" {} # CLOUDFLARE_API_TOKEN from sops -> /run/secrets (modules/system/config/sops.nix)
+provider "cloudflare" {}
 
 resource "cloudflare_zone" "mippbipp" {
   account = {
-    id = var.cloudflare_account_id # sops: cloudflare_account_id, never committed
+    id = var.cloudflare_account_id
   }
-  name = "mippbipp.com" # sole zone owned by tofu as Control plane (ADR-0011); imported, not created
-  type = "full"         # full = DNS hosted with Cloudflare
+  name = "mippbipp.com"
+  type = "full"
 }
 
 variable "pewter_ip" {
   description = "Pewter public IP; must stay in sync with modules/globals.nix luksHostname and Oracle reserved IP"
   type        = string
-  default     = "129.146.202.171" # Oracle reserved IP for pewter
+  default     = "129.146.202.171"
 }
 
 moved {
@@ -30,8 +30,6 @@ moved {
 }
 
 resource "cloudflare_dns_record" "cache" {
-  # DNS-only so pewter nginx can complete Let's Encrypt HTTP-01 (proxied would hide origin and break hosts/pewter/attic.nix enableACME).
-  # 300s TTL balances propagation vs cache.
   zone_id = cloudflare_zone.mippbipp.id
   name    = "cache"
   content = var.pewter_ip

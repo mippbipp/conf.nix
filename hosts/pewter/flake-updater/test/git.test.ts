@@ -16,7 +16,6 @@ import { Git, GitError, mainRef } from "../src/git.ts";
 import { layer as gitLiveLayer } from "../src/live/git.ts";
 import { Host } from "../src/settings.ts";
 
-/** The real Shell, except `gh`: these tests never reach GitHub. */
 const offlineShell = Layer.effect(
   Shell,
   Effect.gen(function* () {
@@ -50,10 +49,6 @@ const initialFiles = {
   "README.md": "readme\n",
 };
 
-/**
- * A bare `origin` with main pushed from an `upstream` clone, and the
- * Updater's checkout cloned from it, so fetch and push stay local.
- */
 const makeRemote = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -101,7 +96,6 @@ const makeRemote = Effect.gen(function* () {
       { concurrency: 1 }
     );
 
-  /** Commits `files` on `branch` in upstream and pushes it to origin. */
   const publish = Effect.fn("publish")(function* (
     branch: string,
     files: Readonly<Record<string, string>>,
@@ -126,7 +120,6 @@ const makeRemote = Effect.gen(function* () {
     return yield* git("upstream", ["rev-parse", "HEAD"]);
   });
 
-  /** The Updater's Git, prepared the way a run starts. */
   const connect = (dryRun: boolean) => {
     const host = Layer.succeed(Host)({
       dryRun,
@@ -186,7 +179,6 @@ const makeRemote = Effect.gen(function* () {
   };
 });
 
-/** A checkout that started over from main and committed a new lock. */
 const replaced = (dryRun: boolean) =>
   Effect.gen(function* () {
     const remote = yield* makeRemote;
@@ -643,7 +635,6 @@ layer(services, { excludeTestServices: true })("live git", (it) => {
           initialFiles["flake.lock"]
         );
 
-        // A nested repository becomes a gitlink, never its .git contents.
         assert.deepStrictEqual(imported.files, ["vendor/evil"]);
         assert.deepStrictEqual(imported.gitlinks, ["vendor/evil"]);
 

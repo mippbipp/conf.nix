@@ -2,7 +2,6 @@ import { Array as Arr, Option, String as Str } from "effect";
 
 import type { BranchState } from "./branch-state.ts";
 
-/** This run's repair progress, beside what the branch itself records. */
 export interface RunProgress {
   readonly maxRounds: number;
   readonly rounds: number;
@@ -16,7 +15,6 @@ export const renderPrBody = (
   state: BranchState,
   progress: RunProgress
 ): string => {
-  // Same revision on both sides means only the input's own inputs moved.
   const updated = Arr.map(state.updated, (change) =>
     change.from === change.to
       ? `- \`${change.name}\` ${change.to} (its inputs changed)`

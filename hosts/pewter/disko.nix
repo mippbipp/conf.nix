@@ -8,7 +8,6 @@
         content = {
           type = "gpt";
           partitions = {
-            # UEFI Boot Partition
             ESP = {
               label = "EFI";
               name = "ESP";
@@ -18,7 +17,6 @@
                 type = "filesystem";
                 format = "vfat";
                 mountpoint = "/boot";
-                # Oracle ARM UEFI requires this specific mount option
                 mountOptions = [ "umask=0077" ];
               };
             };
@@ -27,12 +25,10 @@
               content = {
                 type = "luks";
                 name = "crypted";
-                # Tells disko where to look for the key during automated kexec formatting
                 passwordFile = "/tmp/secret.key";
-                # binds the inner Btrfs filesystem to the decrypted container
                 content = {
                   type = "btrfs";
-                  extraArgs = [ "-f" ]; # Force overwrite if partitions exist
+                  extraArgs = [ "-f" ];
                   subvolumes = {
                     "@" = {
                       mountpoint = "/";

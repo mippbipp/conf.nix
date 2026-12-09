@@ -32,7 +32,6 @@
         devShells.default =
           with pkgs;
           mkShell {
-            # https://wiki.nixos.org/wiki/Tauri
             nativeBuildInputs = [
               nodejs_26
               pnpm
@@ -55,14 +54,12 @@
               webkitgtk_4_1
               openssl
               zlib
-              desktop-file-utils # `update-desktop-database` for tauri-plugin-deep-link
+              desktop-file-utils
             ];
 
-            # env vars
-            GIO_MODULE_DIR = "${pkgs.glib-networking}/lib/gio/modules/"; # https://github.com/tauri-apps/tauri/issues/11647
+            GIO_MODULE_DIR = "${pkgs.glib-networking}/lib/gio/modules/";
 
             shellHook = ''
-              # Expose GTK schemas to the runtime environment. Makes FileChooser schema available in Tauri app to open / select through files app.
               export XDG_DATA_DIRS="${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}:$XDG_DATA_DIRS";
             '';
           };

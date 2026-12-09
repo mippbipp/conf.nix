@@ -9,9 +9,6 @@
   ...
 }:
 let
-  # Personal secrets need the shared age identity. Hosts carrying the work
-  # GitLab identity decrypt the work-only file (sops-work.nix) but
-  # share the key path below.
   isPersonalHost = globals.hosts.${host}.isPersonalHost;
 in
 {

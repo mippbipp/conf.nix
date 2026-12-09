@@ -1,45 +1,40 @@
-# Work laptop CA bundle. company-root.pem is exported from Windows (see
-# hosts/warpe/README.md) and committed. A CA root is public material.
-# The guard keeps this flake evaluable on machines without the pem.
 {
   lib,
   ...
 }:
 let
   certFile = ./company-root.pem;
-  hasCert = builtins.pathExists certFile;
   caBundle = "/etc/ssl/certs/ca-certificates.crt";
 in
 {
-  security.pki.certificateFiles = lib.mkIf hasCert [
-    certFile
+  assertions = [
+    {
+      assertion = builtins.pathExists certFile;
+      message = "hosts/warpe/company-root.pem is missing; the work network's TLS interception needs it.";
+    }
   ];
 
-  nix.settings = lib.mkIf hasCert {
+  security.pki.certificateFiles = [ certFile ];
+
+  nix.settings = {
     ssl-cert-file = caBundle;
 
-    # Makes the generated system bundle readable in build sandboxes.
     extra-sandbox-paths = [
       caBundle
     ];
   };
 
-  systemd.services.nix-daemon.environment = lib.mkIf hasCert {
-    # Nix
+  systemd.services.nix-daemon.environment = {
     NIX_SSL_CERT_FILE = caBundle;
 
-    # OpenSSL-compatible clients
     SSL_CERT_FILE = caBundle;
 
-    # curl and Python requests
     CURL_CA_BUNDLE = lib.mkForce caBundle;
     REQUESTS_CA_BUNDLE = caBundle;
 
-    # Git
     GIT_SSL_CAINFO = caBundle;
     NIX_GIT_SSL_CAINFO = caBundle;
 
-    # Cargo/libcurl
     CARGO_HTTP_CAINFO = caBundle;
   };
 }

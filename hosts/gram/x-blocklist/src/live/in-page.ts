@@ -2,7 +2,9 @@
 // their source text. Effect isn't loaded there, so they may only use their
 // arguments and browser globals. browse calls each as (element, arg), and
 // element is unset for these calls.
-/* oxlint-disable effecttsgo/async-function, effecttsgo/global-fetch, effecttsgo/global-json, effecttsgo/prefer-effect-array, effecttsgo/prefer-effect-record, quality/no-unknown-returns -- see above */
+/* oxlint-disable effecttsgo/async-function, effecttsgo/global-fetch, effecttsgo/global-json, effecttsgo/prefer-effect-array, effecttsgo/prefer-effect-record -- browse eval sends these functions' source text into the X tab, where Effect isn't loaded */
+
+import type { Schema } from "effect";
 
 declare const document: {
   readonly cookie: string;
@@ -13,7 +15,6 @@ export interface PageRequest {
   readonly bearer: string;
   readonly body: string | null;
   readonly method: "GET" | "POST";
-  /** Shrink a GraphQL response to the fields decodeBlockedPage reads. */
   readonly prune: boolean;
   readonly url: string;
 }
@@ -77,24 +78,33 @@ export const fetchInPage = async (
     "value",
   ]);
 
-  const prune = (value: unknown): unknown => {
+  const prune = (value: unknown): Schema.Json => {
     if (Array.isArray(value)) {
       return value.map(prune);
     }
 
-    if (typeof value !== "object" || value === null) {
+    if (typeof value === "object" && value !== null) {
+      const kept = Object.entries(value).filter(([key]) => keep.has(key));
+
+      return Object.fromEntries(
+        kept.map(([key, inner]) => [key, prune(inner)])
+      );
+    }
+
+    if (
+      typeof value === "string" ||
+      typeof value === "number" ||
+      typeof value === "boolean"
+    ) {
       return value;
     }
 
-    const kept = Object.entries(value).filter(([key]) => keep.has(key));
-
-    return Object.fromEntries(kept.map(([key, inner]) => [key, prune(inner)]));
+    return null;
   };
 
   return { status: 200, text: JSON.stringify(prune(JSON.parse(text))) };
 };
 
-/** Finds the bearer token the X web app sends, in its main bundle. */
 export const findBearer = async (): Promise<string | null> => {
   const script = Array.from(document.scripts, (entry) => entry.src).find(
     (src) => /\/main\.[^/]*\.js$/u.test(src)

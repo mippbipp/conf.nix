@@ -2,17 +2,15 @@ _: {
   programs.chromium = {
     enable = true;
     extensions = [
-      "nngceckbapebfimnlniiiahkandclblb" # Bitwarden
-      "dbepggeogbaibhgnhhndojpepiihcmeb" # Vimium
-      "kgcjekpmcjjogibpjebkhaanilehneje" # Karakeep
+      "nngceckbapebfimnlniiiahkandclblb"
+      "dbepggeogbaibhgnhhndojpepiihcmeb"
+      "kgcjekpmcjjogibpjebkhaanilehneje"
     ];
-    # https://chromeenterprise.google/policies/
     extraOpts = {
       AutofillAddressEnabled = true;
       AutofillCreditCardEnabled = false;
       UserFeedbackAllowed = false;
       FeedbackSurveysEnabled = false;
-      # 1 keeps critical-fix variations; 2 blocks those too.
       ChromeVariations = 1;
       MetricsReportingEnabled = false;
       UrlKeyedAnonymizedDataCollectionEnabled = false;

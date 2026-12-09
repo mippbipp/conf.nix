@@ -1,12 +1,9 @@
-// One turn of a conversation through src/conversation.ts's open: the Kiro
-// request a Messages request becomes, and the Messages events Kiro's event
-// stream comes back as.
-
 import { assert, describe, it } from "@effect/vitest";
 import {
   Array as Arr,
   Effect,
   Option,
+  Predicate,
   Record as Rec,
   Stream,
   String as Str,
@@ -20,9 +17,6 @@ import { type Conversation, image, JPG, PNG, viewImage } from "./messages.ts";
 
 type Req = MessagesRequest;
 
-// models as Kiro lists them: one that takes Anthropic's thinking fields,
-// one OpenAI's. A model not among them (claude-sonnet-4.5) thinks in the
-// prompt, with a budget.
 const CLAUDE_X: KiroModel = {
   context: 1000,
   efforts: ["low", "high"],
@@ -58,7 +52,6 @@ type Entry = NonNullable<Conversation["history"]>[number];
 type KiroTool = ReturnType<typeof toolsOf>[number];
 const toolsOf = (state: Conversation) =>
   state.currentMessage.userInputMessage.userInputMessageContext?.tools ?? [];
-// the first message's text, where the instructions go
 const opening = (req: Req) => {
   const state = conversation(req);
   return (state.history?.[0] ?? state.currentMessage).userInputMessage?.content;
@@ -66,14 +59,12 @@ const opening = (req: Req) => {
 const NO_RESULT = "Tool use was interrupted and did not produce a result.";
 const EMPTY = { properties: {}, type: "object" };
 
-// answer is Kiro answering req's turn with frames, read as OpenCode reads it
 const answer = (req: Req, frames: Array<Uint8Array>, idleSeconds?: number) =>
   open(req, MODELS).answer(
     Stream.fromIterable(frames),
     () => Effect.void,
     idleSeconds
   );
-// events is the reply's SSE events
 const events = (req: Req, frames: Array<Uint8Array>) =>
   Effect.flatMap(answer(req, frames), sse);
 const said = (content: string) => frame("assistantResponseEvent", { content });
@@ -82,14 +73,12 @@ const HI: Req = {
   model: "claude-x",
 };
 
-// fieldsOf is the request fields Kiro is sent for HI to model, with extra
 const fieldsOf = (model: string, extra: Partial<Req>) =>
   request({ ...HI, model, ...extra }).additionalModelRequestFields;
 
 const BUDGET = (budget: number) =>
   `<thinking_mode>enabled</thinking_mode><max_thinking_length>${budget}</max_thinking_length>`;
 
-// stopOf is the stop reason a reply that Kiro ended with stopReason gives
 const stopOf = (stopReason: string) =>
   events(HI, [said("x"), frame("metadataEvent", { stopReason })]).pipe(
     Effect.map(
@@ -99,7 +88,6 @@ const stopOf = (stopReason: string) =>
         ).delta?.stop_reason
     )
   );
-// quietAfter is HI's reply, Kiro going quiet after frames
 const quietAfter = (...frames: Array<Uint8Array>) =>
   open(HI, MODELS).answer(
     Stream.concat(Stream.fromIterable(frames), Stream.never),
@@ -146,7 +134,6 @@ const splitTurn = (answered = ["a", "b"]): Req => ({
   ],
 });
 
-// resultOf is the result Kiro is sent for a tool's output of content
 const resultOf = (content: string) =>
   resultsOf(
     conversation({
@@ -164,8 +151,6 @@ const resultOf = (content: string) =>
     })
   )[0];
 
-// Kiro's generateAssistantResponse has no field for the answer's format, so
-// a request's structured output is told to the model in the system prompt.
 const schema = {
   additionalProperties: false,
   properties: { answer: { type: "string" } },
@@ -175,9 +160,6 @@ const schema = {
 const told =
   'Respond with a single JSON value and nothing else, matching this JSON schema:\n{"additionalProperties":false,"properties":{"answer":{"type":"string"}},"required":["answer"],"type":"object"}.';
 
-// Kiro takes Bedrock's cachePoint ({"type":"default"}) on a user message, on
-// an assistant message and as an entry of the tools; the caller's
-// cache_control marks become them.
 const EPH = { type: "ephemeral" };
 const POINT = { type: "default" } as const;
 
@@ -185,10 +167,9 @@ const POINT = { type: "default" } as const;
 // Claude Code names a plugin's MCP tools mcp__plugin_<plugin>_<server>__<tool>,
 // which runs past it (yetone/magpie#1393, the reporter's names).
 const LONG =
-  "mcp__plugin_cloudflare_cloudflare-docs__search_cloudflare_documentation"; // 71
+  "mcp__plugin_cloudflare_cloudflare-docs__search_cloudflare_documentation";
 const LONG2 =
-  "mcp__plugin_cloudflare_cloudflare-docs__migrate_pages_to_workers_guide"; // 70
-// LONG as Kiro is sent it: its head, and the first 12 hex digits of its SHA-256
+  "mcp__plugin_cloudflare_cloudflare-docs__migrate_pages_to_workers_guide";
 const LONG_SENT =
   "mcp__plugin_cloudflare_cloudflare-docs__search_clou_44402c4dd80f";
 
@@ -251,7 +232,6 @@ describe("a conversation turn", () => {
           }
         );
         assert.isUndefined(fieldsOf("claude-x", {}));
-        // fields go instead of a budget in the prompt
         assert.strictEqual(
           opening({ ...HI, output_config: { effort: "high" } }),
           "hi"
@@ -272,7 +252,6 @@ describe("a conversation turn", () => {
         assert.deepStrictEqual(fieldsOf("claude-x", { max_tokens: 99_999 }), {
           max_tokens: 64_000,
         });
-        // gpt-x lists no max_tokens field
         assert.isUndefined(fieldsOf("gpt-x", { max_tokens: 2000 }));
       })
   );
@@ -290,10 +269,10 @@ describe("a conversation turn", () => {
           opening(old({ output_config: { effort: "medium" } })),
           `${BUDGET(20_000)}\n\nhi`
         );
-        // Claude Code's xhigh isn't routed as max (magpie #120)
         assert.strictEqual(
           opening(old({ output_config: { effort: "xhigh" } })),
-          `${BUDGET(50_000)}\n\nhi`
+          `${BUDGET(50_000)}\n\nhi`,
+          "Claude Code's xhigh is routed as its own budget, not as max (magpie #120)"
         );
         assert.strictEqual(
           opening(
@@ -305,14 +284,14 @@ describe("a conversation turn", () => {
           request(old({ output_config: { effort: "medium" } }))
             .additionalModelRequestFields
         );
-        // a model that doesn't think is told nothing
         assert.strictEqual(
           opening({
             ...HI,
             model: "deepseek-3.2",
             output_config: { effort: "high" },
           }),
-          "hi"
+          "hi",
+          "a model that doesn't think is told nothing"
         );
       })
   );
@@ -354,7 +333,6 @@ describe("a conversation turn", () => {
           "I should look."
         );
         assert.strictEqual(out[6]?.delta?.text, "Hello");
-        // without a budget the same reply is text, tags and all
         const plain = yield* events(HI, pieces);
         assert.strictEqual(
           Arr.join(
@@ -398,6 +376,30 @@ describe("a conversation turn", () => {
     })
   );
 
+  it.effect(
+    "a reply whose events all arrive in one chunk is answered in full",
+    () =>
+      Effect.gen(function* () {
+        const frames = [
+          said("one "),
+          said("two"),
+          frame("metadataEvent", { stopReason: "END_TURN" }),
+        ];
+        const bytes = Buffer.concat(frames);
+        const whole = yield* answer(HI, [bytes]).pipe(Effect.flatMap(sse));
+        const split = yield* events(HI, frames);
+        const shape = (out: typeof whole) =>
+          Arr.map(out, (event) => [event.type, event.delta] as const);
+        assert.deepStrictEqual(shape(whole), shape(split));
+        assert.deepStrictEqual(
+          Arr.flatMap(whole, (event) =>
+            Predicate.isString(event.delta?.text) ? [event.delta.text] : []
+          ),
+          ["one ", "two"]
+        );
+      })
+  );
+
   it.effect("Kiro's stop reason is said in Messages' words", () =>
     Effect.gen(function* () {
       const stop = yield* stopOf("END_TURN");
@@ -413,12 +415,15 @@ describe("a conversation turn", () => {
     "a malformed event stream is a 502 before the reply, an error event after it began",
     () =>
       Effect.gen(function* () {
-        // a message that says it is 8 bytes long, under the 16 any message takes
         const malformed = new Uint8Array([0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0]);
         const message =
           "Kiro's reply broke off before it finished: its event stream was malformed";
         const before = yield* answer(HI, [malformed]);
-        assert.strictEqual(before.status, 502);
+        assert.strictEqual(
+          before.status,
+          502,
+          "a message that says it is 8 bytes long, under the 16 any message takes, is malformed"
+        );
         const error = yield* errorOf(before);
         assert.deepStrictEqual(error, {
           message,
@@ -600,12 +605,12 @@ describe("a conversation turn", () => {
             },
           ],
         });
-        // t_ and the first 32 characters of the id's SHA-256, as base64url
         const id = "t_dKO8E588m5ssoqSCsb5R69khJ98LSORM";
         assert.strictEqual(
           state.history?.[1]?.assistantResponseMessage?.toolUses?.[0]
             ?.toolUseId,
-          id
+          id,
+          "an id outside Kiro's alphabet becomes t_ and the first 32 characters of its SHA-256 as base64url"
         );
         assert.deepStrictEqual(resultsOf(state), [`${id}=ok`]);
       })
@@ -685,9 +690,6 @@ describe("a conversation turn", () => {
       })
   );
 
-  // A tool's images reach the model (yetone/magpie#1861): Codex's view_image
-  // answers with a tool_result holding an image block. Kiro's tool results
-  // carry text alone, so the image goes with the message that answers the call.
   it.effect("a tool's image goes with the message that answers its call", () =>
     Effect.sync(() => {
       const input = conversation(viewImage([image(PNG)])).currentMessage
@@ -776,9 +778,6 @@ describe("a conversation turn", () => {
 
   it.effect("Claude Code's cache marks go on the messages they end up in", () =>
     Effect.sync(() => {
-      // where Claude Code 2.1.296 put its marks, from a captured request (texts
-      // cut short): the last two system blocks, and the last message, the
-      // system-role message holding a hook's context after a tool result
       const bash = {
         description: "Run a command",
         input_schema: {
@@ -848,11 +847,10 @@ describe("a conversation turn", () => {
         ],
         tools: [bash],
       });
-      // the instructions are at the head of the first message, so its mark
-      // covers them; the hook's context joins the tool result's message
       assert.deepStrictEqual(
         state.history?.[0]?.userInputMessage?.cachePoint,
-        POINT
+        POINT,
+        "the instructions are at the head of the first message, so its mark covers them"
       );
       assert.isUndefined(
         state.history?.[1]?.assistantResponseMessage?.cachePoint
@@ -981,16 +979,16 @@ describe("a conversation turn", () => {
         assert.strictEqual(names[0], LONG_SENT);
         assert.notStrictEqual(names[1], LONG_SENT);
         assert.deepStrictEqual(names.slice(2), ["Read", "a_b_2e7336dc8eba"]);
-        // the call in the history names the tool as its declaration does
         assert.strictEqual(
           state.history?.[1]?.assistantResponseMessage?.toolUses?.[0]?.name,
-          LONG_SENT
+          LONG_SENT,
+          "the call in the history names the tool as its declaration does"
         );
         assert.deepStrictEqual(resultsOf(state), ["toolu_1=found"]);
-        // the next turn, opened afresh, names it the same way
         assert.strictEqual(
           toolsOf(conversation(searched))[0]?.toolSpecification?.name,
-          LONG_SENT
+          LONG_SENT,
+          "the next turn, opened afresh, names the tool the same way"
         );
       })
   );

@@ -23,9 +23,7 @@ interface PrintedReport extends Omit<Report, "stoppedAt"> {
   readonly stoppedAt: number | null;
 }
 
-// The report holds only strings, numbers, booleans and null, so stringify
-// cannot throw.
-// oxlint-disable-next-line effecttsgo/global-json -- see above
+// oxlint-disable-next-line effecttsgo/global-json -- the report holds only strings, numbers, booleans and null, so stringify cannot throw
 const toJson = (report: PrintedReport): string => JSON.stringify(report);
 
 const sync = Command.make(
@@ -50,7 +48,6 @@ const sync = Command.make(
       Effect.scoped
     );
 
-    // One JSON object on stdout, for the unit's journal and actions log.
     yield* Console.log(
       toJson({
         ...report,

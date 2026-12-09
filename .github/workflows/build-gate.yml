@@ -39,14 +39,6 @@ jobs:
             access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
             extra-substituters = https://cache.mippbipp.com/fleet https://hyprland.cachix.org https://winapps.cachix.org/ https://vicinae.cachix.org https://cache.numtide.com https://cache.lantian.pub/lantian
             extra-trusted-public-keys = fleet:6knXbqLkC7Mgd7CImcsLqeTQ27Y+7E7nBLx/hQgCHGY= hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc= winapps.cachix.org-1:HI82jWrXZsQRar/PChgIx1unmuEsiQMQq+zt05CD36g= vicinae.cachix.org-1:1kDrfienkGHPYbkpNj1mWTr7Fm1+zcenzgTizIcI3oc= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=
-        # One job per arch builds every host of that arch in a single
-        # /nix/store, so shared derivations compile once and hit locally 
-        # for the rest. Hosts are enumerated from the flake, so adding a 
-        # host of an already-covered arch needs no workflow edit. The 
-        # loop keeps going after a failure via the `fail-fast: false` signal across hosts.
-        # Repo-relative Home Manager paths (e.g. nvim, hyprland) resolve
-        # out-of-store from `~/conf.nix`, so the plain checkout needs no
-        # submodule content at build time.
         run: |
           flake="."
           hosts_json="$(nix eval --json "$flake#nixosConfigurations" --apply 'cfgs: builtins.mapAttrs (h: c: c.config.nixpkgs.hostPlatform.system) cfgs')"
@@ -79,9 +71,6 @@ jobs:
           done
           exit $status
 
-  # Fails when .github/workflows/actions.lock is out of sync with the
-  # workflows or a locked pin no longer verifies upstream. Run
-  # `gh actions-lock` after changing any `uses:` line.
   actions-lock:
     name: actions-lock
     runs-on: ubuntu-slim
@@ -118,7 +107,6 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v7.0.1
         with:
-          # No check reads submodule content, so submodules stay uninitialized here.
           submodules: false
           persist-credentials: false
 

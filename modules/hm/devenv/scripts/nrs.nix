@@ -9,9 +9,6 @@
 
 let
   mesh = import ../../../ssh/mesh.nix { inherit lib; };
-  # Hosts that build for themselves (e.g. ARM boxes) need --build-host when
-  # targeted from elsewhere. Self is excluded: a remote build always means ssh
-  # to another machine, never to self.
   remoteBuildHosts = lib.attrNames (
     lib.filterAttrs (_: peer: peer.remoteBuilds) (mesh.exceptSelf globals.hosts host)
   );
@@ -34,7 +31,6 @@ pkgs.writeShellApplication {
         target_host="$1"
         shift
     fi
-    # Naming this machine is a local switch, not an ssh to ourselves.
     if [ "$target_host" = "${host}" ]; then
         target_host=""
     fi
@@ -48,13 +44,12 @@ pkgs.writeShellApplication {
             return
         fi
 
-        build_flags="--target-host root@$target_host"
+        build_flags=(--target-host "root@$target_host")
         if [[ " $REMOTE_BUILD_HOSTS " == *" $target_host "* ]]; then
-            build_flags="$build_flags --build-host root@$target_host"
+            build_flags+=(--build-host "root@$target_host")
         fi
 
-        # shellcheck disable=SC2086
-        nixos-rebuild "$action" --flake "/home/${username}/conf.nix#$target_host" $build_flags \
+        nixos-rebuild "$action" --flake "/home/${username}/conf.nix#$target_host" "''${build_flags[@]}" \
             --log-format internal-json "$@" |& nom --json
     }
 

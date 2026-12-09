@@ -20,10 +20,6 @@ export interface Issue {
 
 export interface PullRequestUpdate {
   readonly body: string;
-  /**
-   * Turns auto-merge off and adds the `ready-for-human` label; otherwise
-   * auto-merge is on and the label is removed.
-   */
   readonly needsReview: boolean;
 }
 
@@ -46,14 +42,9 @@ export class GitHub extends Context.Service<
       title: string,
       body: string
     ) => Effect.Effect<PullRequest, GitHubError>;
-    /**
-     * Turns auto-merge off and confirms it is off, so a commit that needs
-     * review can be pushed without the Build gate merging it.
-     */
     readonly holdForReview: (
       pr: PullRequest
     ) => Effect.Effect<void, GitHubError>;
-    /** Open issues labelled `automated`. */
     readonly openIssues: Effect.Effect<ReadonlyArray<Issue>, GitHubError>;
     readonly openPr: Effect.Effect<Option.Option<PullRequest>, GitHubError>;
     readonly updatePr: (

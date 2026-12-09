@@ -30,7 +30,6 @@ let
   ];
 in
 {
-  # Seeded once instead of linked from the store, so the Settings page can still write it.
   home.activation.dfilesSettings = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     target="$HOME/.config/dfiles/ui-settings.json"
     if [ ! -e "$target" ]; then

@@ -41,7 +41,6 @@ describe("lock", () => {
         version: 7,
       });
 
-      // The update swapped which key holds the root nixpkgs.
       const branch = FlakeLock.make({
         nodes: {
           herdr: {

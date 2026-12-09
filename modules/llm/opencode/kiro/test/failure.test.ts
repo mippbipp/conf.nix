@@ -1,6 +1,3 @@
-// What OpenCode is told when Kiro or the network says no, through
-// src/failure.ts.
-
 import { assert, describe, it } from "@effect/vitest";
 import { Cause, Effect, Schema } from "effect";
 import { HttpClientError, HttpClientRequest } from "effect/http";
@@ -28,12 +25,9 @@ const ErrorBody = Schema.Struct({
   type: Schema.String,
 });
 const decodeBody = Schema.decodeUnknownEffect(Schema.fromJsonString(ErrorBody));
-// bodyOf is the error body a response of toResponse carries
 const bodyOf = (res: Response) =>
   Effect.promise(() => res.text()).pipe(Effect.flatMap(decodeBody));
-// wordsOf is the message of a 400 whose body is text
 const wordsOf = (text: string) => fromReply(400, text).message;
-// typeOf is the error type toResponse names a status with
 const typeOf = (status: number) =>
   bodyOf(toResponse({ message: "m", status })).pipe(
     Effect.map((written) => written.error.type)
@@ -71,7 +65,6 @@ describe("failures", () => {
             message,
             status,
           });
-          // Kiro's error type decides, whatever the status
           assert.deepStrictEqual(fromReply(500, said, errortype(kind)), {
             message,
             status,

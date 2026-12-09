@@ -5,8 +5,6 @@ import { defineConfig } from "oxlint";
 const MANUAL_EFFECT_RUNNER_MESSAGE =
   "Write the test with `it.effect(...)` or `layer(...)(...)` from `@effect/vitest`.";
 
-// What OpenCode lets the Kiro plugin import at runtime, as gitignore-style
-// exceptions to a "*" pattern.
 const KIRO_RUNTIME_IMPORTS = [
   "!effect",
   "!effect/**",
@@ -18,9 +16,6 @@ const KIRO_RUNTIME_IMPORTS = [
   "!./*",
 ];
 
-// Adapted from the sourdough template: same categories and presets, minus the
-// React, shadcn and turbo plugins this repo has no use for. It lints the Bun
-// workspace packages listed in package.json.
 export default defineConfig({
   categories: {
     correctness: "error",
@@ -37,10 +32,7 @@ export default defineConfig({
   extends: [recommended, nkzw],
   globals: {},
   ignorePatterns: [
-    // The Nix build has no .gitignore, and type-aware linting of
-    // node_modules exhausts memory.
     "**/node_modules/**",
-    // agent tooling dirs (installed skills/hooks) are not application source
     ".agent/**",
     ".agents/**",
     ".claude/**",
@@ -52,11 +44,8 @@ export default defineConfig({
     ".pi/**",
     ".roo/**",
     ".windsurf/**",
-    // captured CI and API output kept verbatim as test data
     "**/test/fixtures/**",
-    // build output
     "**/dist/**",
-    // ~/.agents submodule
     "modules/llm/.agents/**",
   ],
   options: {
@@ -72,15 +61,6 @@ export default defineConfig({
       },
     },
     {
-      // tool config files are plain data; native array methods are fine
-      files: ["*.config.ts"],
-      rules: {
-        "effecttsgo/prefer-effect-array": "off",
-      },
-    },
-    {
-      // CLI entrypoints and build tools: the top-level runMain launches the process,
-      // it is not test setup code, and it is where layers get provided
       files: ["**/src/main.ts", "**/tools/*.ts"],
       rules: {
         "effecttsgo/strict-effect-provide": "off",
@@ -88,9 +68,6 @@ export default defineConfig({
       },
     },
     {
-      // Effect.run* and ManagedRuntime.make skip the test runtime's scope,
-      // TestClock and layer cleanup; tests use it.effect or layer() from
-      // @effect/vitest instead
       files: ["**/*.{test,spec}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"],
       rules: {
         "eslint/no-restricted-properties": [
@@ -124,23 +101,12 @@ export default defineConfig({
     {
       files: ["**/*.test.ts", "**/test/**/*.ts"],
       rules: {
-        // @effect/vitest layer() owns setup and teardown internally
         "vitest/no-importing-vitest-globals": "off",
-        // @effect/vitest layer() owns setup and teardown internally
         "vitest/require-hook": "off",
-        // Effect-integrated assert replaces expect.hasAssertions.
-        "vitest/prefer-expect-assertions": "off",
-        // test harnesses provide their layers at the test's own entry point
         "effecttsgo/strict-effect-provide": "off",
       },
     },
     {
-      // OpenCode loads the Kiro plugin's src/ as it is and supplies only
-      // effect and @opencode/plugin, so any other package fails to load.
-      // src/ is installed on its own, so nothing outside it can be imported
-      // either. With no @effect/platform-* package there is no FileSystem,
-      // Path or ChildProcess layer, so the plugin uses Node's modules and
-      // reads HOME and PATH from process.env.
       files: ["modules/llm/opencode/kiro/src/**"],
       rules: {
         "effecttsgo/node-builtin-import": "off",
@@ -161,8 +127,6 @@ export default defineConfig({
       },
     },
     {
-      // OpenCode also gives the Kiro sidebar solid-js and OpenTUI, which
-      // renders it with Solid's JSX. The React rules misread Solid.
       files: ["modules/llm/opencode/kiro/src/tui.tsx"],
       rules: {
         "eslint/no-restricted-imports": [
@@ -192,8 +156,6 @@ export default defineConfig({
       },
     },
     {
-      // The desktop app gives the Kiro GUI solid-js too, and package.nix
-      // bundles it, so it imports no node:* or bun:* either.
       files: ["modules/llm/opencode/kiro/src/gui.ts"],
       rules: {
         "eslint/no-restricted-imports": [
@@ -230,20 +192,12 @@ export default defineConfig({
     "import",
   ],
   rules: {
-    // Maintainers rule aimed at published API stability; these packages are private.
     "effecttsgo/api-stability-leak": "off",
-    // Same reasoning: dual data-first/data-last overloads serve library
-    // consumers piping our functions; nothing outside these packages calls them.
     "effecttsgo/missing-pipeable-signature": "off",
-    // --- not applicable in codebase ---
-    "import/default": "off",
-    "import/namespace": "off",
     "oxc/no-async-await": "off",
     "oxc/no-optional-chaining": "off",
     "oxc/no-rest-spread-properties": "off",
-    "unicorn/throw-new-error": "off", // Effect errors are values (Schema.TaggedError), never thrown
-
-    // --- builtin plugin preferences ---
+    "unicorn/throw-new-error": "off",
 
     "eslint/capitalized-comments": "off",
     "eslint/class-methods-use-this": "off",
@@ -274,13 +228,8 @@ export default defineConfig({
       "error",
       { terms: ["@nocommit", "fixme", "xxx"] },
     ],
-    // oxfmt will sort imports
-    // https://github.com/oxc-project/oxc/issues/14253
-    // https://github.com/oxc-project/oxc/issues/13610
     "eslint/sort-imports": "off",
-    // perfectionist/sort-objects owns key order
     "eslint/sort-keys": "off",
-    // one declaration per statement; comma-joined declarations hurt readability
     "eslint/one-var": ["error", "never"],
 
     "import/consistent-type-specifier-style": "off",
@@ -299,17 +248,11 @@ export default defineConfig({
     "typescript/no-unsafe-type-assertion": "off",
     "typescript/prefer-readonly-parameter-types": "off",
     "typescript/promise-function-async": "off",
-    // effecttsgo/strict-boolean-expressions reports the same thing
-    "typescript/strict-boolean-expressions": "off",
 
     "unicorn/no-array-callback-reference": "off",
     "unicorn/no-array-method-this-argument": "off",
-    // both misfire on Effect's data-last Arr.forEach / Arr.reduce in pipe()
     "unicorn/no-array-for-each": "off",
-    "unicorn/no-array-reduce": "off",
 
-    // effecttsgo/async-function already bans async functions, so the
-    // remaining Promise interop has to chain .then()
     "promise/prefer-await-to-then": "off",
     "unicorn/no-nested-ternary": "off",
     "unicorn/no-null": "off",

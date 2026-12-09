@@ -4,10 +4,8 @@ export default defineConfig({
   ignorePatterns: [
     "*.md",
     "*.nix",
-    // captured CI and API output kept verbatim as test data
     "**/test/fixtures/**",
     "**/dist/**",
-    // ~/.agents submodule
     "modules/llm/.agents/**",
   ],
   printWidth: 80,

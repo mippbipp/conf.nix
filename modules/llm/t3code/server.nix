@@ -1,4 +1,3 @@
-# ADR 0004: t3code Remote workspace server, reachable via Tailscale Serve HTTPS.
 {
   pkgs,
   username,
@@ -10,13 +9,10 @@
   ];
 
   tailnetExpose.t3code = {
-    httpsPort = 443; # t3code's default, passed in here to avoid port collision
+    httpsPort = 443;
     backend = null;
   };
 
-  # The desktop app's own server conflicts with this unit and exits on
-  # launch, so disable local environments. The app rewrites this
-  # file at runtime, so merge the one key instead of linking a store copy.
   home-manager.users.${username} =
     { lib, pkgs, ... }:
     let
@@ -45,11 +41,9 @@
     wantedBy = [ "multi-user.target" ];
     after = [
       "tailscaled.service"
-      "tailscaled-set.service" # runs `tailscale set --operator` before the server needs it
+      "tailscaled-set.service"
     ];
-    # Re-run whenever tailscaled restarts
     partOf = [ "tailscaled.service" ];
-    # For `t3 serve --tailscale-serve` to configure the serve mapping as $username
     path = [ pkgs.tailscale ];
     serviceConfig = {
       User = username;

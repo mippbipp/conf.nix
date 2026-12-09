@@ -11,13 +11,11 @@ import { gate232 } from "./fixtures/gate-232.ts";
 
 const runIn = (world: World) => run().pipe(Effect.provide(worldLayer(world)));
 
-/** The marker a held-back issue gets when main has `input` at `rev`. */
 const heldAt = (input: string, rev: string) =>
   Effect.map(parseLock(lockAt({ [input]: rev })), (lock) =>
     heldBackMarker(lock, input)
   );
 
-/** A world where `nix flake update` moves nixpkgs from aaaaaaa to bbbbbbb. */
 const updated = () => {
   const world = new World();
   world.updatedLock = Option.some(lockAt({ nixpkgs: "bbbbbbb" }));
@@ -179,8 +177,6 @@ describe("updater", () => {
           world.gate.push(failed("build x86_64-linux", gate232));
           world.agent.push(
             edits(
-              // The agent's own lock edits are ignored; the Updater rebuilds
-              // flake.lock from revertedInputs.
               { "flake.lock": "garbage" },
               {
                 filesChanged: ["flake.lock"],

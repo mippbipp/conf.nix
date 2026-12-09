@@ -18,19 +18,12 @@ const decodeSystems = Schema.decodeEffect(Schema.fromJsonString(HostSystems));
 const fail = (message: string) => (cause: unknown) =>
   GateError.make({ cause, message });
 
-// Same shape as `gh run view --log-failed`, so the trimmer attributes errors
-// to hosts the way it does for the real gate.
 const asJobLog = (job: string, text: string) =>
   Arr.join(
     Arr.map(Str.split(text, "\n"), (line) => `${job}\tlocal\t- ${line}`),
     "\n"
   );
 
-/**
- * Dry runs cannot push, so they stand the Build gate in with local
- * evaluation: every host's toplevel drvPath plus `nix flake check
- * --no-build`. This catches eval breakage, not build failures.
- */
 export const layer = Layer.effect(
   Gate,
   Effect.gen(function* () {

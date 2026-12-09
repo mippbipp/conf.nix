@@ -20,7 +20,6 @@
     };
     nix-ld = {
       libraries = with pkgs; [
-        # for oklch-color-picker.nvim
         wayland
         libxkbcommon
         libGL

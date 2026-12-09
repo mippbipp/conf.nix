@@ -1,4 +1,3 @@
-# modified from https://github.com/bevyengine/bevy/blob/latest/docs/linux_dependencies.md#flakenix
 {
   description = "bevy flake";
 
@@ -45,11 +44,8 @@
             ]
             ++ lib.optionals (lib.strings.hasInfix "linux" system) [
               alsa-lib
-              # Cross Platform 3D Graphics API
               vulkan-loader
-              # For debugging around vulkan
               vulkan-tools
-              # Other dependencies
               libudev-zero
               libX11
               libXcursor
@@ -65,7 +61,6 @@
               libXcursor
               libxkbcommon
 
-              # dynamic linking
               wayland
               udev
               alsa-lib

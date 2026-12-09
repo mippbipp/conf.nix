@@ -1,13 +1,8 @@
-// The Kiro account through src/account.ts's KiroAccount: the sign-in it
-// reads, refreshes and writes back, and what it asks Kiro's management API.
-// HOME is a throwaway dir and PATH is empty (see signin.ts); HTTP goes to
-// the fake network (see network.ts). The sign-ins' expiries are wall clock
-// times, so the tests that read them run on the live clock.
-
 import { assert, describe, it } from "@effect/vitest";
 import {
   Array as Arr,
   DateTime,
+  Deferred,
   Effect,
   Fiber,
   Layer,
@@ -29,6 +24,7 @@ import {
   textOf,
   unanswered,
 } from "./network.ts";
+import { countingSleeps } from "./signal.ts";
 import { isoAt, nowMs, PROFILE, throwawayHome } from "./signin.ts";
 
 const {
@@ -46,11 +42,9 @@ const {
 
 const net = fakeNetwork();
 const layer = KiroAccount.layer.pipe(Layer.provide(net.layer));
-// run runs effect on an account of its own, the network offline after
 const run = <A, E>(effect: Effect.Effect<A, E, KiroAccount>) =>
   effect.pipe(Effect.provide(layer), net.reset);
 
-// the account's credentials, or why there are none
 const credentials = (rejected?: string) =>
   run(Effect.flatMap(KiroAccount, (account) => account.credentials(rejected)));
 const credentialsError = (rejected?: string) =>
@@ -62,7 +56,6 @@ const credentialsError = (rejected?: string) =>
 const OIDC = "https://oidc.us-east-1.amazonaws.com/token";
 const SOON = () => nowMs() + 30_000;
 
-// ide is the Kiro IDE's Identity Center token file
 const ide = (accessToken: string, refreshToken: string, expires: number) => ({
   accessToken,
   authMethod: "IdC",
@@ -74,7 +67,6 @@ const ide = (accessToken: string, refreshToken: string, expires: number) => ({
   region: "us-east-1",
 });
 
-// twice is the credentials two calls on one account get
 const twice = () =>
   run(
     Effect.gen(function* () {
@@ -128,7 +120,6 @@ describe("sign-in and refresh", () => {
             },
           ],
         ]);
-        // written back with the fields kiro-cli keeps that the plugin doesn't read
         const token = yield* stored();
         assertSubset(token, {
           access_token: "new",
@@ -317,7 +308,6 @@ describe("sign-in and refresh", () => {
       Effect.gen(function* () {
         signIn({ expires: SOON() });
         net.answer = () => {
-          // the user signs in again before AWS answers the plugin's refresh
           signIn({ access: "other", refresh: "r-other" });
           return reply({
             accessToken: "new",
@@ -378,15 +368,22 @@ describe("sign-in and refresh", () => {
           },
           { accessToken: "new", expiresIn: 3600, refreshToken: "r2" }
         );
+        const entered = yield* Deferred.make<boolean>();
+        const release = yield* Deferred.make<boolean>();
         net.answer = (request) =>
-          answer(request).pipe(Effect.tap(() => Effect.sleep("30 millis")));
+          answer(request).pipe(
+            Effect.tap(() => Deferred.succeed(entered, true)),
+            Effect.tap(() => Deferred.await(release))
+          );
         const both = yield* run(
           Effect.gen(function* () {
             const account = yield* KiroAccount;
-            return yield* Effect.all(
-              [account.credentials(), account.credentials()],
-              { concurrency: 2 }
-            );
+            const first = yield* Effect.forkChild(account.credentials());
+            yield* Deferred.await(entered);
+            const second = yield* Effect.forkChild(account.credentials());
+            yield* Effect.yieldNow;
+            yield* Deferred.succeed(release, true);
+            return [yield* Fiber.join(first), yield* Fiber.join(second)];
           })
         );
         assert.deepStrictEqual(
@@ -409,7 +406,6 @@ describe("sign-in and refresh", () => {
           },
           { accessToken: "new", expiresIn: 3600, refreshToken: "r2" }
         );
-        // a database the plugin may read but not write: the write-back can't land
         const tokens = yield* Effect.acquireUseRelease(
           Effect.sync(() => readOnly(true)),
           () =>
@@ -458,7 +454,6 @@ describe("sign-in and refresh", () => {
           unreachable.message,
           "Couldn't refresh Kiro's sign-in: "
         );
-        // with no refresh token there is nothing to ask AWS with
         signIn({ expires: nowMs() - 1000, refresh: "" });
         net.answer = () => unanswered("AWS was asked");
         const error3 = yield* credentialsError();
@@ -467,31 +462,26 @@ describe("sign-in and refresh", () => {
   );
 });
 
-// stalled is an answer whose headers arrive and whose body never ends
 const stalled = () =>
   Effect.succeed(
     new Response(new ReadableStream(), {
       headers: { "content-type": "application/json" },
     })
   );
-// what the account runs beside the test needs a moment of real time
-const settle = TestClock.withLive(Effect.sleep("10 millis"));
-
-// failsAfter runs failing on TestClock and says whether it had failed one
-// second before seconds, and how it failed at seconds
 const failsAfter = <A, E>(
   seconds: number,
   failing: Effect.Effect<A, E, KiroAccount>
 ) =>
-  Effect.gen(function* () {
-    const fiber = yield* Effect.forkChild(Effect.flip(failing));
-    yield* settle;
-    yield* TestClock.adjust(`${seconds - 1} seconds`);
-    yield* settle;
-    const early = fiber.pollUnsafe();
-    yield* TestClock.adjust("1 second");
-    return { early, error: yield* Fiber.join(fiber) };
-  });
+  countingSleeps((sleeps) =>
+    Effect.gen(function* () {
+      const fiber = yield* Effect.forkChild(Effect.flip(failing));
+      yield* sleeps.reached(seconds * 1000, 1);
+      yield* TestClock.adjust(`${seconds - 1} seconds`);
+      const early = fiber.pollUnsafe();
+      yield* TestClock.adjust("1 second");
+      return { early, error: yield* Fiber.join(fiber) };
+    })
+  );
 
 describe("deadlines", () => {
   it.effect(
@@ -539,9 +529,6 @@ describe("deadlines", () => {
   );
 });
 
-// A Builder ID sign-in has no profile of its own and Kiro won't list one for
-// it; it is asked with the service profile kiro-cli and the IDE use
-// (magpie-community/plugins#16: a Kiro Student account was offered Auto alone).
 const BUILDER_ID =
   "arn:aws:codewhisperer:us-east-1:638616132270:profile/AAAACCCCXXXX";
 const IDC = "arn:aws:codewhisperer:us-east-1:222222222222:profile/IDC";
@@ -550,8 +537,6 @@ const STUDENT = [
   { modelId: "claude-opus-5.5", modelName: "claude-opus-5.5" },
 ];
 
-// management is Kiro's management API as a sign-in with no profile sees it:
-// profiles listed (or a 403 for Builder ID), and models only for a profile
 function management(profiles?: Array<{ arn: string }>) {
   const listedWith: Array<string | undefined> = [];
   const seen = { listedWith, profiles: 0 };
@@ -577,9 +562,6 @@ function management(profiles?: Array<{ arn: string }>) {
   return seen;
 }
 
-// withKiroCli runs effect with a kiro-cli in the throwaway HOME's
-// ~/.local/bin, where the plugin looks with PATH empty. Its
-// `debug refresh-auth-token` writes token as kiro-cli's sign-in.
 const withKiroCli = <A, E, R>(
   token: Schema.JsonObject,
   effect: Effect.Effect<A, E, R>
@@ -596,7 +578,6 @@ const cliToken = (access: string, refresh: string) => ({
   region: "us-east-1",
   start_url: "https://example.awsapps.com/start",
 });
-// an expiry long past
 const RAN_OUT = DateTime.toEpochMillis(
   DateTime.makeUnsafe("2026-01-01T00:00:00Z")
 );
@@ -750,7 +731,6 @@ describe("the profile and region", () => {
             Effect.gen(function* () {
               const account = yield* KiroAccount;
               const first = yield* account.credentials();
-              // the same sign-in, run out
               yield* Effect.sync(() =>
                 signIn({ expires: RAN_OUT, profile: null })
               );
@@ -846,7 +826,6 @@ describe("the profile and region", () => {
     () =>
       Effect.gen(function* () {
         const EU = "arn:aws:codewhisperer:eu-central-1:555555555555:profile/EU";
-        // an Identity Center sign-in in Europe, its profile listed in eu-central-1
         signIn({ profile: null, region: "eu-west-1" });
         const asked: Array<string> = [];
         net.answer = (request) => {
@@ -874,7 +853,6 @@ describe("the profile and region", () => {
           "management.eu-central-1.kiro.dev/List-Available-Profiles",
           "management.eu-central-1.kiro.dev/Get-Usage-Limits",
         ]);
-        // a profile that names no region: Kiro's region nearer the sign-in
         signIn({ profile: "EU", region: "eu-west-1" });
         const auth = yield* credentials();
         assertSubset(auth, {
@@ -905,8 +883,6 @@ describe("the profile and region", () => {
   );
 });
 
-// Get-Usage-Limits as Kiro answered it (2026-10-28) for a Kiro Pro account
-// over its limit, the user's own details made up
 const PRO_USAGE = {
   daysUntilReset: null,
   limits: null,
@@ -945,8 +921,6 @@ const PRO_USAGE = {
   userInfo: { email: "someone@example.com", userId: "user-1" },
 };
 
-// usageAnswering is the account's usage with Kiro answering Get-Usage-Limits
-// with limits, and the queries it was asked with
 const usageAnswering = Effect.fnUntraced(function* (limits: Schema.JsonObject) {
   const asked: Array<Record<string, string | Array<string>>> = [];
   net.answer = (request) => {
@@ -962,7 +936,6 @@ const usageAnswering = Effect.fnUntraced(function* (limits: Schema.JsonObject) {
   return { asked, usage };
 });
 
-// trial is a Credits allowance whose active trial expires at freeTrialExpiry
 const trial = (freeTrialExpiry: string | number) => ({
   displayNamePlural: "Credits",
   freeTrialInfo: {
@@ -1123,7 +1096,6 @@ describe("the management API", () => {
           Arr.map(usage.allowances, (allowance) => allowance.trial?.expiresAt),
           [1_793_836_800_000, 1_794_000_000_000, undefined, undefined]
         );
-        // a top-level reset that doesn't read falls back to the first breakdown's
         const fallback = yield* usageAnswering({
           nextDateReset: "junk",
           usageBreakdownList: [

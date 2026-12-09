@@ -1,5 +1,4 @@
 { pkgs, ... }: {
-  # iOS usb support
   environment.systemPackages = with pkgs; [
     ifuse
     libimobiledevice

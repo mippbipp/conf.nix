@@ -9,7 +9,6 @@
 }:
 let
   hostRecord = globals.hosts.${host};
-  # The plugin's src/, once its typecheck, tests and lint pass.
   kiro = pkgs.callPackage ./kiro/package.nix {
     bun2nix = inputs.bun2nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
   };
@@ -21,8 +20,6 @@ in
       model = "kiro/claude-opus-5.5#medium";
       experimental.todo = true;
       compaction = {
-        # A token buffer at least as large as a model's window is ignored, so
-        # 200k/500k models use the 15% default and 1M models keep ~50% free.
         buffer = 500000;
         keep.tokens = 20000;
       };
@@ -64,8 +61,6 @@ in
       cli = true;
     };
   };
-  # when the plugin directory's symlink points somewhere new, opencode drops
-  # the running kiro provider until it restarts.
   home.activation.restartOpencodeForKiro = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
     old=""
     if [[ -n "''${oldGenPath:-}" ]]; then
@@ -81,9 +76,6 @@ in
     file = {
       ".config/opencode/plugins/kiro".source = kiro;
     };
-    packages =
-      with pkgs;
-      [ sqlite ] # to read opencode sessions for retro
-      ++ lib.optionals hostRecord.hasDE [ opencode-desktop ];
+    packages = with pkgs; [ sqlite ] ++ lib.optionals hostRecord.hasDE [ opencode-desktop ];
   };
 }

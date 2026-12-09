@@ -1,29 +1,17 @@
-// Kiro as an OpenCode 2 provider, on kiro-cli's auth.
-//
-// OpenCode stores nothing for it. Each request reads the token kiro-cli
-// keeps in its SQLite database (the Kiro IDE's when kiro-cli isn't signed
-// in), has kiro-cli refresh it when it is about to run out, and writes back
-// a token refreshed here so kiro-cli carries on with it.
-//
-// Kiro has no API OpenCode speaks. The provider sits on OpenCode's native
-// Anthropic Messages route, and two session hooks do the translating, by
-// conversation.ts. http.request turns each Messages request into a call to
-// Kiro's generateAssistantResponse (the API kiro-cli uses), and
-// http.response turns the AWS event stream Kiro answers with back into
-// Messages events.
-//
-// OpenCode loads this file as it is: Bun strips the types, and OpenCode
-// supplies `effect` and `@opencode/plugin` itself, so the plugin may import
-// only those, Bun's and Node's own modules, and the files beside it. The
-// no-restricted-imports override in the repo's oxlint.config.ts fails lint
-// on any other.
-//
-// The sidebar (tui.tsx) shows the account's usage and what each session has
-// spent, which it asks for over the RPC in rpc.ts. usage.ts answers it.
-
 import { randomUUID } from "node:crypto";
 
-import type { Plugin, Provider } from "@opencode/plugin/effect";
+import { type Plugin, Provider } from "@opencode/plugin/effect";
+import type { ProviderEditor } from "@opencode/plugin/effect/provider";
+import type {
+  ModelHookOptions,
+  Registration,
+  Transform,
+} from "@opencode/plugin/effect/registration";
+import type {
+  SessionHooks,
+  SessionHttpRequest,
+  SessionHttpResponse,
+} from "@opencode/plugin/effect/session";
 import {
   Array as Arr,
   Cause,
@@ -33,6 +21,7 @@ import {
   Ref,
   Schedule,
   Schema,
+  type Scope,
   String as Str,
 } from "effect";
 import {
@@ -43,7 +32,7 @@ import {
 } from "effect/http";
 
 import { type Auth, authHeaders, KiroAccount } from "./account.ts";
-import { type MessagesRequest, type Turn, open } from "./conversation.ts";
+import { MessagesRequestSchema, type Turn, open } from "./conversation.ts";
 import {
   type Failure,
   KiroApiError,
@@ -60,20 +49,15 @@ import { decodeSaved, FALLBACK, modelInfo, sameModels } from "./models.ts";
 import { type Host as UsageHost, make as makeUsage } from "./usage.ts";
 
 const PACKAGE = "@opencode/ai/providers/anthropic";
-// where the Anthropic route posts; http.request sends it on to the account's region
 const BASE = "https://runtime.us-east-1.kiro.dev";
 const MODELS_KEY = "models";
 
 const runtime = (region: string) => `https://runtime.${region}.kiro.dev`;
 
-// ---- models ----------------------------------------------------------------------
-
 const PROVIDER: Provider.Info = {
-  // SAFETY: OpenCode brands provider IDs; this plugin's is ID
-  id: ID as Provider.ID,
-  name: "Kiro",
-  // available without a connection in OpenCode: the sign-in is kiro-cli's
   activation: "enabled",
+  id: Provider.ID.make(ID),
+  name: "Kiro",
   package: PACKAGE,
   settings: {
     baseURL: BASE,
@@ -84,9 +68,6 @@ const PROVIDER: Provider.Info = {
   },
 };
 
-// ---- the call to Kiro ------------------------------------------------------------------
-
-// kiroCall is a generateAssistantResponse request, with kiro-cli's headers.
 function kiroCall(auth: Auth, body: string) {
   const ua = `aws-sdk-rust/1.0.0 ua/2.1 os/other lang/rust api/codewhispererstreaming#1.28.3 m/E app/AmazonQ-For-CLI md/appVersion-1.28.3-${Str.replaceAll("-", "")(randomUUID())}`;
   return HttpClientRequest.post(
@@ -106,46 +87,52 @@ function kiroCall(auth: Auth, body: string) {
   );
 }
 
-// ---- the plugin ------------------------------------------------------------------------
+const decodeRequest = Schema.decodeUnknownEffect(MessagesRequestSchema);
 
-// a request that never leaves the process: what http.request sends instead
-// when it can't reach Kiro, so http.response can say why
 const standIn = () =>
   new Request("data:application/json,%7B%7D", { body: "{}", method: "POST" });
 
-// what http.response needs to turn a call's answer back, by the call: the
-// turn, and the sign-in it was sent with, so a token Kiro turns down is
-// refreshed once; or why it couldn't be sent
 type Sent = { auth: Auth; error?: never; turn: Turn } | { error: Failure };
 
-// Host is the part of OpenCode's plugin context this plugin uses.
+export type RequestEvent = Pick<SessionHttpRequest, "request">;
+export type ResponseEvent = Pick<
+  SessionHttpResponse,
+  "request" | "response"
+> & {
+  readonly sessionID?: string | undefined;
+};
+export interface Events {
+  readonly "http.request": RequestEvent;
+  readonly "http.response": ResponseEvent;
+}
+
 type Host = UsageHost & {
-  readonly provider: Pick<Plugin.Context["provider"], "transform" | "reload">;
-  readonly session: Pick<Plugin.Context["session"], "hook">;
+  readonly provider: {
+    readonly reload: Plugin.Context["provider"]["reload"];
+    readonly transform: Transform<Pick<ProviderEditor, "add">>;
+  };
+  readonly session: {
+    readonly hook: <Name extends keyof Events>(
+      name: Name,
+      callback: (input: Events[Name]) => Effect.Effect<void>,
+      options?: SessionHooks[Name] extends { readonly model: unknown }
+        ? ModelHookOptions
+        : never
+    ) => Effect.Effect<Registration, never, Scope.Scope>;
+  };
 };
 
 const make = Effect.fn("Kiro.make")(function* (ctx: Host) {
   const account = yield* KiroAccount;
   const images = yield* Images;
   const http = yield* HttpClient.HttpClient;
-  // each request sent to Kiro → what turning its answer back needs
   const sent = new WeakMap<Request, Sent>();
-  // the account's models: last run's until Kiro lists them
   const saved = yield* ctx.storage.get(MODELS_KEY);
   const models = yield* Ref.make(
     Option.getOrElse(decodeSaved(saved), () => FALLBACK)
   );
-  // what each reply cost, for the sidebar
   const usage = yield* makeUsage(ctx);
 
-  // the account's own models once Kiro lists them. A listing that fails on
-  // the network or on Kiro's side is tried again 5, 20 and 80 seconds later.
-  // One that still fails on an error that can pass (no sign-in yet, the
-  // network, a 429 or 5xx from Kiro) sets listAgain, and the next request
-  // that finds a sign-in lists again. So a kiro-cli login or the end of an
-  // outage after OpenCode started is picked up. The request clears
-  // listAgain before it starts the listing, so only one runs at a time, and
-  // each failed listing leads to one more try at most.
   const listAgain = yield* Ref.make(false);
   const mayPass = (error: Effect.Error<typeof account.models>) =>
     Schema.is(RefreshError)(error) ||
@@ -182,7 +169,6 @@ const make = Effect.fn("Kiro.make")(function* (ctx: Host) {
     }
   });
 
-  // the call that sends a turn to Kiro, its images fitted
   const callFor = (turn: Turn, auth: Auth) =>
     images.fit(turn.request(auth.profile)).pipe(
       Effect.map((request) =>
@@ -191,7 +177,6 @@ const make = Effect.fn("Kiro.make")(function* (ctx: Host) {
       )
     );
 
-  // the provider is added again on each reload, with the models then known
   yield* ctx.provider.transform((editor) => {
     editor.add({
       info: PROVIDER,
@@ -206,16 +191,15 @@ const make = Effect.fn("Kiro.make")(function* (ctx: Host) {
         if (!Str.endsWith("/messages")(new URL(event.request.url).pathname)) {
           return;
         }
-        // SAFETY: OpenCode's own Anthropic route wrote this body, and
-        // Conversation reads each field as if it might be missing
-        const req = (yield* Effect.tryPromise({
+        const body = yield* Effect.tryPromise({
           catch: (cause) =>
             new Cause.UnknownError(
               cause,
               "An error occurred in Effect.tryPromise"
             ),
           try: () => event.request.clone().json(),
-        })) as MessagesRequest;
+        });
+        const req = yield* decodeRequest(body);
         const known = yield* Ref.get(models);
         const turn = open(req, known);
         const auth = yield* account.credentials();
@@ -225,8 +209,6 @@ const make = Effect.fn("Kiro.make")(function* (ctx: Host) {
         sent.set(call, { auth, turn });
         event.request = call;
       },
-      // a hook that fails fails the request with no message, so a failure
-      // here goes on to http.response as a stand-in that answers with it
       (effect, event) =>
         Effect.catchCause(effect, (cause) =>
           Effect.sync(() => {
@@ -256,8 +238,6 @@ const make = Effect.fn("Kiro.make")(function* (ctx: Host) {
           HttpClientRequest.fromWeb(event.request),
           event.response
         );
-        // a token Kiro turned down: once more, refreshed, unless kiro-cli
-        // already has
         if (res.status === 401 || res.status === 403) {
           const turnedDown = event.response;
           yield* Effect.tryPromise({
@@ -295,7 +275,6 @@ const make = Effect.fn("Kiro.make")(function* (ctx: Host) {
   yield* Effect.forkScoped(listModels);
 });
 
-// the services make runs on: the account and image fitting, over fetch
 const layer = Layer.mergeAll(KiroAccount.layer, Images.layer).pipe(
   Layer.provideMerge(FetchHttpClient.layer)
 );
@@ -306,5 +285,4 @@ export default {
   effect: (ctx) => make(ctx).pipe(Effect.provide(layer)),
 } satisfies Plugin.Plugin;
 
-// for tests
 export const internal = { make };

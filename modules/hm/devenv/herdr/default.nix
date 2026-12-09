@@ -54,15 +54,12 @@ in
     let
       herdrZsh = ''
         function session-widget() {
-            # Preserve terminal context by using zsh's BUFFER
             BUFFER="ws"
-            # Execute the command
             zle accept-line
         }
         zle -N session-widget
         bindkey '^f' session-widget
 
-        # autoconnect herdr on ssh
         if [ -n "$SSH_TTY" ] && [ -z "$HERDR_ENV" ]; then
           exec herdr --session ssh_session
         fi

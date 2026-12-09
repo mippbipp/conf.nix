@@ -6,7 +6,6 @@
   bun2nix,
 }:
 let
-  # The Bun workspace root; this package builds from there.
   root = ../../../..;
 in
 stdenvNoCC.mkDerivation {
@@ -50,7 +49,6 @@ stdenvNoCC.mkDerivation {
 
   nativeBuildInputs = [ bun2nix.hook ];
 
-  # The root `postinstall` would run bun2nix; checkPhase runs `prepare`.
   dontRunLifecycleScripts = true;
 
   # OpenCode loads src/ as it is. The desktop app loads only a prebuilt
@@ -64,9 +62,6 @@ stdenvNoCC.mkDerivation {
   nativeCheckInputs = [ autoPatchelfHook ];
   checkInputs = [ stdenv.cc.cc.lib ];
 
-  # Home Manager installs this package's output as the plugin, so these
-  # checks gate every change to it. `bun --bun` runs every
-  # `#!/usr/bin/env node` script with Bun, so the checks need no Node.js.
   doCheck = true;
   checkPhase = ''
     runHook preCheck

@@ -1,6 +1,3 @@
-// The model catalogue through src/models.ts: the thinking levels OpenCode
-// offers for each model Kiro lists.
-
 import { assert, describe, it } from "@effect/vitest";
 import { Array as Arr, Effect } from "effect";
 
@@ -51,7 +48,6 @@ describe("models", () => {
           }),
           ["none", "low"]
         );
-        // a model Kiro lists no fields for thinks in the prompt
         assert.deepStrictEqual(variants({ modelId: "claude-sonnet-4.5" }), [
           "low",
           "medium",
@@ -61,8 +57,6 @@ describe("models", () => {
       })
   );
 
-  // Claude Code's levels are low, medium, high, xhigh and max; xhigh isn't
-  // routed as max (magpie #120)
   it.effect(
     "xhigh is offered as its own level, and a model that doesn't think offers none",
     () =>

@@ -1,6 +1,3 @@
-// The sidebar's view through src/sidebar.ts: whose credits a session counts,
-// and the lines it shows for an answer of the usage RPC.
-
 import { assert, describe, it } from "@effect/vitest";
 import { Array as Arr, Effect } from "effect";
 
@@ -35,10 +32,11 @@ describe("the sidebar", () => {
           ]),
           ["ses_a"]
         );
-        // a session OpenCode hasn't loaded yet
-        assert.deepStrictEqual(sessionsCounted("ses_new", undefined, []), [
-          "ses_new",
-        ]);
+        assert.deepStrictEqual(
+          sessionsCounted("ses_new", undefined, []),
+          ["ses_new"],
+          "a session OpenCode hasn't loaded yet counts itself"
+        );
       })
   );
 
@@ -55,21 +53,23 @@ describe("the sidebar", () => {
         assert.isFalse(shown("anthropic", none, ["ses_a"]));
         assert.isFalse(shown(undefined, none, ["ses_a"]));
         assert.isTrue(shown("anthropic", spent, ["ses_a", "ses_b"]));
-        // ses_b spent them, and a child counts only itself
-        assert.isFalse(shown("anthropic", spent, ["ses_a"]));
-        // nothing to show before the first answer
-        assert.isFalse(shown("kiro", undefined, ["ses_a"]));
+        assert.isFalse(
+          shown("anthropic", spent, ["ses_a"]),
+          "ses_b spent the credits, and a child counts only itself"
+        );
+        assert.isFalse(
+          shown("kiro", undefined, ["ses_a"]),
+          "nothing shows before the first answer"
+        );
       })
   );
 
-  // 28 Oct 2026, 13:00 UTC. The answers' times are at noon UTC, so their day
-  // is the same in any time zone from UTC-11 to UTC+11.
   const NOW = 1_793_192_400_000;
   const ACCOUNT = {
     allowances: [{ limit: 10_000, name: "Credits", used: 8978.62 }],
     checkedAt: NOW,
     plan: "Kiro Pro",
-    resetsAt: 1_793_448_000_000, // 31 Oct 2026, 12:00 UTC
+    resetsAt: 1_793_448_000_000,
   };
 
   it.effect(
@@ -108,7 +108,7 @@ describe("the sidebar", () => {
                   enabled: true,
                   rate: 0.04,
                 },
-                trial: { expiresAt: 1_793_793_600_000, limit: 500, used: 10 }, // 4 Nov 2026
+                trial: { expiresAt: 1_793_793_600_000, limit: 500, used: 10 },
                 used: 8978.62,
               },
               {
@@ -130,7 +130,6 @@ describe("the sidebar", () => {
             "Trial 10 / 500 credit · ends 4 Nov",
             "3 / 50 spec",
             "Trial 0 / 5 spec",
-            // ten credits and over keep one decimal
             "Session 12.3 credits",
           ]
         );
@@ -148,8 +147,6 @@ describe("the sidebar", () => {
               {
                 limit: 1000,
                 name: "Credits",
-                used: 1200,
-                // this month's overage, from before they were turned off
                 overage: {
                   cap: 40_000,
                   charges: 8,
@@ -158,6 +155,7 @@ describe("the sidebar", () => {
                   enabled: false,
                   rate: 0.04,
                 },
+                used: 1200,
               },
             ],
           },
@@ -177,17 +175,14 @@ describe("the sidebar", () => {
         const plan = (resetsAt: number, now: number) =>
           lines({ account: { ...ACCOUNT, resetsAt }, credits: {} }, [], now)[1]
             ?.text;
-        // 2.04 days
         assert.strictEqual(
           plan(ACCOUNT.resetsAt, NOW),
           "Kiro Pro · resets 31 Oct (3d)"
         );
-        // an hour before
         assert.strictEqual(
           plan(ACCOUNT.resetsAt, 1_793_444_400_000),
           "Kiro Pro · resets 31 Oct (1d)"
         );
-        // a day after, before the account is read again
         assert.strictEqual(
           plan(ACCOUNT.resetsAt, 1_793_534_400_000),
           "Kiro Pro · resets 31 Oct (0d)"
@@ -244,14 +239,14 @@ describe("the sidebar", () => {
     Effect.sync(() => {
       const answer = { account: ACCOUNT, credits: { ses_a: 1 } };
       assert.deepStrictEqual(answerOf(answer), answer);
-      // a server still running an older plugin
       assert.deepStrictEqual(
         answerOf({ account: { plan: "Kiro Pro" }, credits: {} }),
         {
           account: null,
           credits: {},
           error: "Kiro's usage didn't read as expected",
-        }
+        },
+        "an answer from a server still running an older plugin is unreadable"
       );
     })
   );
@@ -264,7 +259,6 @@ describe("the sidebar", () => {
         credits: {},
         error: "Unable to connect",
       });
-      // the client throws the RPC's own errors as plain objects
       assert.strictEqual(
         why({ message: "No RPC kiro", type: "rpc.not_found" }).error,
         "No RPC kiro"

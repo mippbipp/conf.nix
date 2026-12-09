@@ -55,7 +55,6 @@
 
   security.acme.acceptTerms = true;
 
-  # set in oracle ingress rules
   networking.firewall.allowedTCPPorts = [
     80
     443

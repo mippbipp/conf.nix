@@ -1,12 +1,9 @@
-// Kiro's reply and OpenCode's view of it for a test: AWS event stream
-// messages as Kiro sends them, and the Anthropic SSE events read back out
-// of a Messages response.
+import { crc32 } from "node:zlib";
 
 import { Array as Arr, Effect, Option, Schema, String as Str } from "effect";
 
 import { toJson } from "./json.ts";
 
-// frame is an AWS event stream message; the reader doesn't check the checksums
 export function frame(
   eventType: string,
   payload: Schema.JsonObject,
@@ -38,12 +35,13 @@ export function frame(
   const view = new DataView(out.buffer);
   view.setUint32(0, total);
   view.setUint32(4, headers.length);
+  view.setUint32(8, crc32(out.subarray(0, 8)));
   out.set(headers, 12);
   out.set(body, 12 + headers.length);
+  view.setUint32(total - 4, crc32(out.subarray(0, total - 4)));
   return out;
 }
 
-// a JSON object with these fields, and any others as they are
 const loose = <const Fields extends Schema.Struct.Fields>(fields: Fields) =>
   Schema.StructWithRest(Schema.Struct(fields), [
     Schema.Record(Schema.String, Schema.Json),
@@ -57,7 +55,6 @@ const Delta = loose({
   type: text,
 });
 
-// an Anthropic SSE event, with the fields tests read typed
 const SseEvent = loose({
   content_block: Schema.optionalKey(loose({ name: text, type: Schema.String })),
   delta: Schema.optionalKey(Delta),
@@ -72,7 +69,6 @@ const decodeError = Schema.decodeUnknownEffect(
 
 const textOf = (res: Response) => Effect.promise(() => res.text());
 
-// sse reads an Anthropic SSE body into its events
 export const sse = Effect.fnUntraced(function* (res: Response) {
   const body = yield* textOf(res);
   const blocks = Arr.filter(Str.split(body, "\n\n"), (block) => block !== "");
@@ -89,7 +85,6 @@ export const sse = Effect.fnUntraced(function* (res: Response) {
   );
 });
 
-// errorOf reads an Anthropic error body
 export const errorOf = (res: Response) =>
   textOf(res).pipe(
     Effect.flatMap(decodeError),

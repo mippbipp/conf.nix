@@ -7,7 +7,6 @@
   ...
 }:
 {
-  # ARM architecture for the Oracle VM.Standard.A1.Flex shape
   nixpkgs.hostPlatform = "aarch64-linux";
   system.stateVersion = "26.05";
 
@@ -30,9 +29,8 @@
     agent.enable = true;
   };
 
-  services.fstrim.enable = false; # managed by Oracle's underlying SAN
+  services.fstrim.enable = false;
 
-  # Standard bootloader configuration for UEFI on Oracle ARM
   boot = {
     kernelPackages = pkgs.linuxPackages_latest;
     supportedFilesystems = [ "btrfs" ];
@@ -41,7 +39,6 @@
       efi.canTouchEfiVariables = true;
     };
     initrd = {
-      # Load network card drivers early for Oracle's ARM instances
       availableKernelModules = [
         "nvme"
         "ahci"
@@ -57,11 +54,9 @@
       network = {
         enable = true;
         ssh = {
-          # Enable root SSH for LUKS unlocking
           enable = true;
           port = globals.hosts.pewter.sshPort;
           hostKeys = [ "/etc/secrets/initrd/ssh_host_ed25519_key" ];
-          # Key holders mirror the mesh's LUKS recipients: one owner, no drift.
           authorizedKeys = map (name: globals.hosts.${name}.pubkey) (
             (import ../../modules/ssh/mesh.nix { inherit lib; }).luksUnlockers globals.hosts
           );
@@ -76,20 +71,17 @@
     nftables = {
       enable = true;
       tables = {
-        # Custom NAT table to handle routing between Tailscale and Public Internet
         "pewter-nat" = {
           family = "ip";
           content = ''
             chain postrouting {
               type nat hook postrouting priority srcnat; policy accept;
-              # IP Masquerading: Translates node traffic into exit node's public IP
               # "enp0s6" is the public interface name in `ip a` matching VNIC's MAC address
               oifname "enp0s6" masquerade
             }
 
             chain forward {
               type filter hook forward priority filter; policy accept;
-              # MTU/MSS Clamping: Automatically shrinks packets to fit perfectly inside the WireGuard tunnel
               tcp flags syn tcp option maxseg size set rt mtu
             }
           '';

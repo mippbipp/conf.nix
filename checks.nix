@@ -1,5 +1,3 @@
-# Fleet-wide gate checks, one per supported system.
-# Wired as `checks` in flake.nix.
 {
   nixpkgs,
   nixosConfigurations,
@@ -43,21 +41,12 @@ nixpkgs.lib.genAttrs systems (
     sentinel = "2a07:a8c0::${profHi}:${profLo}";
   in
   {
-    # The Tailnet policy file is control-plane state outside this
-    # flake's evaluation, so the NextDNS profile cannot be shared by
-    # reference. Fail the gate instead when the two sides drift.
-    # Patterns are quoted HCL strings so prose comments mentioning
-    # the profile cannot satisfy them; the sentinel pins the full
-    # NextDNS linked address (prefix is NextDNS address space).
     dns-profile-sync = pkgs.runCommand "dns-profile-sync" { } ''
       tf=${./terraform/tailscale/main.tf}
       grep -Fq '"nextdns:${profile}"' "$tf" || (echo "nodeAttrs profile mismatch: globals.nextdns.id ${profile} absent from Tailnet policy file" >&2; exit 1)
       grep -Fq '"${sentinel}"' "$tf" || (echo "sentinel mismatch: expected profile-linked IPv6 ${sentinel} in Tailnet policy file" >&2; exit 1)
       touch $out
     '';
-    # Every NixOS host has a live fleet record and every live
-    # record names a declared host. External peers (no NixOS
-    # declaration) are exempt on the record side only.
     fleet-correspondence =
       let
         declared = builtins.attrNames nixosConfigurations;
@@ -69,9 +58,6 @@ nixpkgs.lib.genAttrs systems (
         pkgs.runCommand "fleet-correspondence" { } "touch $out"
       else
         throw "host records mismatch: missing records for ${builtins.toString missing}; phantom records for ${builtins.toString phantom}";
-    # Locks in strictness: a typo'd Role flag and a mistyped flag
-    # must both fail evaluation, so the host records can never silently
-    # regress to `or false` semantics.
     fleet-strictness =
       let
         evalBad =
@@ -90,19 +76,51 @@ nixpkgs.lib.genAttrs systems (
       if !(evalBad { isExitNod = true; }).success && !(evalBad { isExitNode = "yes"; }).success then
         pkgs.runCommand "fleet-strictness" { } "touch $out"
       else
-        throw "host records are not strict: typo'd Role flag or wrong type evaluated successfully";
-    # The Build gate matrix is control-plane-adjacent YAML outside this
-    # flake's references, so pin it by parsing instead: every declared
-    # host's system must be covered by exactly one per-arch `build <system>`
-    # job, and every arch job must have at least one host. Hosts are
-    # enumerated from the flake at CI time, so adding a host of an
-    # already-covered arch needs no workflow edit. This check fails the
-    # gate when a host's arch has no job (or a job covers nothing).
+        throw "host records are not strict: a typo'd Role flag or a mistyped flag evaluated successfully, so records could regress to `or false` semantics";
+    oci-ssh-port-sync =
+      let
+        tf = builtins.readFile ./terraform/oci/main.tf;
+        rules = builtins.tail (nixpkgs.lib.splitString "ingress_security_rules {" tf);
+        sshRules = builtins.filter (r: builtins.match ''.*description *= *"ssh".*'' r != null) rules;
+        portsOf =
+          rule:
+          builtins.concatMap (
+            line:
+            let
+              m = builtins.match " *(min|max) *= *([0-9]+) *" line;
+            in
+            if m == null then [ ] else [ (nixpkgs.lib.toInt (builtins.elemAt m 1)) ]
+          ) (nixpkgs.lib.splitString "\n" rule);
+        opened = nixpkgs.lib.unique (builtins.concatMap portsOf sshRules);
+        wanted = records.pewter.sshPort;
+      in
+      if opened == [ wanted ] then
+        pkgs.runCommand "oci-ssh-port-sync" { } "touch $out"
+      else
+        throw "OCI security list ssh rule opens ${builtins.toJSON opened}, but globals.hosts.pewter.sshPort is ${toString wanted}";
+    fixer-blocked-paths-sync =
+      let
+        dir = ./hosts/pewter/flake-updater;
+        blocked = builtins.fromJSON (builtins.readFile (dir + "/blocked-paths.json"));
+        expected = map (glob: "edit:${glob}") (
+          map (prefix: "${prefix}*") blocked.prefixes
+          ++ blocked.files
+          ++ map (substring: "*${substring}*") blocked.substrings
+        );
+        policies = (import (dir + "/opencode-config.nix") { model = "probe/model"; }).policies;
+        rendered = map (policy: policy.resource) (
+          builtins.filter (
+            policy: policy.effect == "deny" && nixpkgs.lib.hasPrefix "edit:" policy.resource
+          ) policies
+        );
+      in
+      if nixpkgs.lib.naturalSort rendered == nixpkgs.lib.naturalSort expected then
+        pkgs.runCommand "fixer-blocked-paths-sync" { } "touch $out"
+      else
+        throw "opencode-config.nix denies edits to ${builtins.toJSON rendered}, but blocked-paths.json globbed as src/scope.ts blockedGlobs does gives ${builtins.toJSON expected}";
     build-matrix-sync =
       let
         gate = builtins.readFile ./.github/workflows/build-gate.yml;
-        # Scope to the build-closure job: the checks job below has its own
-        # `- system:` rows over the same systems.
         closureSection = builtins.head (nixpkgs.lib.splitString "\n  checks:" gate);
         matrixSystems = nixpkgs.lib.unique (
           nixpkgs.lib.concatMap (
@@ -123,15 +141,10 @@ nixpkgs.lib.genAttrs systems (
         pkgs.runCommand "build-matrix-sync" { } "touch $out"
       else
         throw "build gate matrix mismatch: hosts without an arch job ${builtins.toJSON uncovered}; arch jobs without hosts ${builtins.toJSON phantom}";
-    # A flag set without its implementation builds fine and fails at runtime, so
-    # each one is checked against the built config.
     work-identity-wiring = assertRole {
       name = "work-identity-wiring";
       flag = "usesWorkGit";
       subject = "work git include";
-      # Probed on the Home Manager side: NixOS sops.secrets stays empty until
-      # secrets/work.yaml is provisioned, so it cannot tell "flag off" from
-      # "file missing". Both transports are asserted so neither drops alone.
       present =
         h:
         let
@@ -142,8 +155,6 @@ nixpkgs.lib.genAttrs systems (
     };
     sshd-wiring =
       let
-        # Port too: the firewall and the listen port both come from sshPort, so a
-        # host setting services.openssh.ports locally would otherwise pass.
         present =
           h:
           let
@@ -161,16 +172,8 @@ nixpkgs.lib.genAttrs systems (
       name = "personal-secrets-wiring";
       flag = "isPersonalHost";
       subject = "personal secrets";
-      # git_config is the oldest personal secret.
       present = h: (cfgOf h).sops.secrets ? git_config;
     };
-    # The Build gate YAML is control-plane-adjacent text outside this flake's
-    # references, so pin it by parsing instead: every extra-substituters /
-    # extra-trusted-public-keys row must equal the globals.cache derivation in
-    # order (substituter order is a performance decision), and the push step
-    # must reference the same endpoint and cache name. Nix-side consumers
-    # (nix.nix, attic.nix, nrs) interpolate globals.cache directly
-    # and are correct by construction, so only YAML is asserted here.
     attic-cache-sync =
       let
         inherit (globals) cache;
@@ -188,9 +191,6 @@ nixpkgs.lib.genAttrs systems (
         splitWords = s: builtins.filter (w: w != "") (nixpkgs.lib.splitString " " s);
         subRows = map splitWords (collect "extra-substituters");
         keyRows = map splitWords (collect "extra-trusted-public-keys");
-        # Word-exact (not substring): a suffixed typo like cache:fleets must fail.
-        # Scoped to the push-step lines so a stray mention in a YAML comment
-        # cannot satisfy the check while the real step drifts.
         pushLines = builtins.filter (line: builtins.match "^ *attic (login|push) .*" line != null) lines;
         pushWords = nixpkgs.lib.concatMap splitWords pushLines;
         subsOk = subRows != [ ] && builtins.all (row: row == cache.substituters) subRows;

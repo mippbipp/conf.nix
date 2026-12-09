@@ -18,7 +18,7 @@ _: {
   };
 
   services = {
-    gvfs.enable = true; # Network shares, phones, trash on removable drives
-    udisks2.enable = true; # Devices sidebar
+    gvfs.enable = true;
+    udisks2.enable = true;
   };
 }

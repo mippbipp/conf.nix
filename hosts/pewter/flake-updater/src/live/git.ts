@@ -28,8 +28,6 @@ const lines = (text: string) =>
 const fail = (message: string) => (cause: unknown) =>
   GitError.make({ cause, message });
 
-// Hooks never run: the Updater's checkout does exactly what this file says
-// and nothing a commit could smuggle in.
 const withoutHooks = (rest: ReadonlyArray<string>) => [
   "-c",
   "core.hooksPath=/dev/null",
@@ -47,9 +45,6 @@ export const layer = Layer.effect(
     const path = yield* Path.Path;
     const gitDir = path.join(host.repoDir, ".git");
 
-    // gh's credential helper lives in the checkout's own config file, so the
-    // user's Home Manager git config stays untouched. It sits inside .git,
-    // where no commit can replace it.
     const env = {
       GH_TOKEN: Redacted.value(host.token),
       GIT_CONFIG_GLOBAL: path.join(gitDir, "updater.gitconfig"),
@@ -101,11 +96,8 @@ export const layer = Layer.effect(
       }).pipe(Effect.mapError(fail("configuring gh as git credential helper")));
       yield* git(["config", "user.name", "mippbipp"]);
       yield* git(["config", "user.email", "mippbipp@users.noreply.github.com"]);
-      // A run that died mid-merge would otherwise wedge every later run.
       yield* gitStatus(["merge", "--abort"]);
       yield* gitStatus(["rebase", "--abort"]);
-      // The submodule URL uses SSH syntax, while this service authenticates
-      // over HTTPS with the token.
       yield* git([
         "-c",
         "fetch.recurseSubmodules=false",
@@ -115,7 +107,6 @@ export const layer = Layer.effect(
       ]);
     });
 
-    // --force: a run killed before commitLock leaves flake.lock modified.
     const startFromMain = Effect.gen(function* () {
       yield* git(["checkout", "--force", "-B", branch, mainRef]);
       yield* git(["reset", "--hard", mainRef]);
@@ -154,7 +145,6 @@ export const layer = Layer.effect(
       const unmerged = yield* git(["diff", "--name-only", "--diff-filter=U"]);
       const conflicts = lines(unmerged);
 
-      // flake.lock is regenerated right after this anyway.
       if (Arr.join(conflicts, "\n") === "flake.lock") {
         yield* git(["checkout", mainRef, "--", "flake.lock"]);
         yield* git(["add", "flake.lock"]);
@@ -263,8 +253,6 @@ export const layer = Layer.effect(
           .pipe(Effect.mapError(fail(`creating ${link} in ${dir}`)));
       }
 
-      // tar drops the workspace's setgid group on the directories it creates;
-      // hand every entry to the workspace's group so the Flake fixer can edit.
       const listed = yield* fs
         .readDirectory(dir)
         .pipe(Effect.mapError(fail(`listing ${dir}`)));
@@ -280,9 +268,6 @@ export const layer = Layer.effect(
       );
     });
 
-    // A separate index keeps the Updater's own index and work tree out of it.
-    // The explicit --git-dir means git reads only file contents from the
-    // workspace, never a config or hooks directory planted there.
     const index = { GIT_INDEX_FILE: path.join(gitDir, "flake-fixer-index") };
 
     const importTree = Effect.fn("Git.importTree")(function* (

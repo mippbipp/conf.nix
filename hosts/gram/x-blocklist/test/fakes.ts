@@ -7,9 +7,8 @@ import { Settings } from "../src/settings.ts";
 import type { BlocklistSettings } from "../src/settings.ts";
 import { XRequestError, XSession } from "../src/x-session.ts";
 
-/** Fake API bodies: plain JSON values, so stringify cannot throw. */
 export const toJson = (value: Schema.Json): string =>
-  // oxlint-disable-next-line effecttsgo/global-json -- see above
+  // oxlint-disable-next-line effecttsgo/global-json -- fake API bodies are plain JSON values, so stringify cannot throw
   JSON.stringify(value);
 
 export const account = (handle: string): Account => ({
@@ -19,10 +18,10 @@ export const account = (handle: string): Account => ({
 
 const pageSize = 100;
 
-// Cursors are `cursor-<offset>`, as paged builds them.
 const paged = (
   accounts: ReadonlyArray<Account>,
-  cursor: Option.Option<string>
+  cursor: Option.Option<string>,
+  endless = false
 ): AccountsPage => {
   const start = Option.match(cursor, {
     onNone: () => 0,
@@ -33,7 +32,10 @@ const paged = (
 
   return {
     accounts: accounts.slice(start, end),
-    next: end < accounts.length ? Option.some(`cursor-${end}`) : Option.none(),
+    next:
+      endless || end < accounts.length
+        ? Option.some(`cursor-${end}`)
+        : Option.none(),
   };
 };
 
@@ -42,16 +44,14 @@ export interface FakeRequest {
   readonly kind: "block" | "unblock";
 }
 
-/** The fake X: the account's blocked list, and every change it was asked for. */
 export class FakeX {
   public readonly blocked: Array<Account>;
-  /** Status X answers a block or unblock with, per handle; 200 when absent. */
   public readonly status = new Map<string, number>();
-  /** Account X names in a successful response, per requested handle. */
   public readonly answeredAs = new Map<string, Account>();
   public readonly requests: Array<FakeRequest> = [];
   public blockedStatus = 200;
   public pageReads = 0;
+  public endless = false;
 
   public constructor(blocked: ReadonlyArray<Account>) {
     this.blocked = [...blocked];
@@ -65,7 +65,6 @@ export class FakeX {
   }
 }
 
-/** The fake Clankwall: the AI-flagged accounts it lists. */
 export class FakeClankwall {
   public readonly flagged: ReadonlyArray<Account>;
   public status = 200;
@@ -117,7 +116,7 @@ export const layers = (x: FakeX, clankwall: FakeClankwall) =>
             x.pageReads += 1;
 
             return x.blockedStatus === 200
-              ? Effect.succeed(paged(x.blocked, cursor))
+              ? Effect.succeed(paged(x.blocked, cursor, x.endless))
               : Effect.fail(
                   XRequestError.make({
                     message: "BlockedAccountsAll failed",

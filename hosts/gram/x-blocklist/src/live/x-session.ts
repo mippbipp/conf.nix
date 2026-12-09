@@ -7,7 +7,6 @@ import { XRequestError, XSession } from "../x-session.ts";
 import { fetchInPage, findBearer } from "./in-page.ts";
 import type { PageRequest } from "./in-page.ts";
 
-/** The browse tab group the run's tab opens in. */
 const group = "x-blocklist";
 
 const blockedSettings = "https://x.com/settings/blocked/all";
@@ -52,15 +51,9 @@ const encodeVariables = Schema.encodeEffect(
 const failed = (message: string) => () =>
   XRequestError.make({ message, status: 0 });
 
-/**
- * Opens a tab on the blocked accounts settings page, and reads the URL of
- * the page's own `BlockedAccountsAll` request, which later calls reuse.
- */
 const openSession = Effect.fn("XSessionLive.openSession")(function* () {
   const browse = yield* Browse;
 
-  // Helium's extension reports itself as "Chrome on gram", under an id
-  // assigned at pairing, so the tab opens in the default connected browser.
   const open = browse
     .call("tabs", { action: "new", group })
     .pipe(Effect.flatMap(decodeJson(Opened)));
@@ -87,7 +80,6 @@ const openSession = Effect.fn("XSessionLive.openSession")(function* () {
     .call("navigate", { tab, url: blockedSettings, waitUntil: "load" })
     .pipe(Effect.mapError(failed("could not open the blocked accounts page")));
 
-  // X sends BlockedAccountsAll after the page loads.
   yield* network({ action: "status" }).pipe(
     Effect.flatMap(decodeJson(Capture)),
     Effect.repeat({

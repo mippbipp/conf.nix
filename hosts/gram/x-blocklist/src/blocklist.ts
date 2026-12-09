@@ -13,9 +13,7 @@ import { Settings } from "./settings.ts";
 import { XSession } from "./x-session.ts";
 import type { ChangeResponse } from "./x-session.ts";
 
-/** One block or unblock request and what X said about it. */
 export interface Action {
-  /** X answered 200 and named this account's ID in the response. */
   readonly confirmed: boolean;
   readonly handle: string;
   readonly id: string;
@@ -23,24 +21,16 @@ export interface Action {
   readonly status: number;
 }
 
-/** What one run did. */
 export interface Report {
   readonly actions: ReadonlyArray<Action>;
-  /** How many accounts the X account blocked when the run started. */
   readonly blockedBefore: number;
-  /** How many accounts Clankwall flags as AI. */
   readonly flagged: number;
-  /** Changes still needed after this run, for a dry or stopped run. */
   readonly pending: { readonly block: number; readonly unblock: number };
-  /** The status that ended the run early, when X refused to go on. */
   readonly stoppedAt: Option.Option<number>;
 }
 
-// 401 and 403 mean the session or account has a problem, 429 is a rate
-// limit: another request would only make it worse.
 const stopStatuses: ReadonlySet<number> = new Set([401, 403, 429]);
 
-/** Every account a paged list holds, following the cursor to the end. */
 const readAll = Effect.fnUntraced(function* <E, R>(
   page: (cursor: Option.Option<string>) => Effect.Effect<AccountsPage, E, R>
 ) {
@@ -51,7 +41,6 @@ const readAll = Effect.fnUntraced(function* <E, R>(
     const current = yield* page(cursor);
 
     accounts.push(...current.accounts);
-    // An empty page ends the list even if it still sends a cursor.
     cursor = Arr.isReadonlyArrayNonEmpty(current.accounts)
       ? current.next
       : Option.none();
@@ -63,18 +52,12 @@ const readAll = Effect.fnUntraced(function* <E, R>(
 const idsOf = (accounts: ReadonlyArray<Account>) =>
   HashSet.fromIterable(Arr.map(accounts, (entry) => entry.id));
 
-/**
- * Makes the X account's blocked list match Clankwall's AI-flagged accounts:
- * blocks flagged accounts it doesn't block yet and unblocks everyone else.
- */
 export const run = Effect.fn("Blocklist.run")(function* () {
   const x = yield* XSession;
   const clankwall = yield* Clankwall;
   const settings = yield* Settings;
   const flagged = yield* readAll(clankwall.flaggedPage);
 
-  // An empty list is far likelier an outage than Clankwall clearing every
-  // flag, and syncing to it would unblock everyone.
   if (!Arr.isReadonlyArrayNonEmpty(flagged)) {
     return yield* ClankwallError.make({
       message: "Clankwall lists no accounts",

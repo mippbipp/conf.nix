@@ -8,8 +8,6 @@
   ...
 }:
 {
-  # hosts.yml carries the token, so sops renders it at activation instead of
-  # Home Manager writing it to the store.
   xdg.configFile."gh/hosts.yml" = lib.mkIf (sopsTemplates ? "gh-hosts.yml") {
     source = config.lib.file.mkOutOfStoreSymlink sopsTemplates."gh-hosts.yml".path;
   };
@@ -30,8 +28,6 @@
           name = username;
           signingkey = "~/.ssh/${host}_ed25519.pub";
         };
-
-        # https://blog.gitbutler.com/how-git-core-devs-configure-git/
 
         core.symlinks = "true";
         column.ui = "auto";

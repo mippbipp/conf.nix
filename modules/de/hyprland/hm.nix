@@ -20,10 +20,9 @@ in
   wayland.windowManager.hyprland = {
     enable = true;
     xwayland.enable = true;
-    systemd.enable = false; # using uwsm instead
+    systemd.enable = false;
     configType = "lua";
 
-    # https://wiki.hypr.land/Nix/Hyprland-on-Home-Manager/#using-the-home-manager-module-with-nixos
     package = null;
     portalPackage = null;
   };

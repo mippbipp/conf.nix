@@ -1,16 +1,8 @@
-// The model catalogue: the models Kiro lists for the account, how each
-// thinks, and how OpenCode's catalog holds them.
-
-import type { Model, Provider } from "@opencode/plugin/effect";
+import { Model, Provider } from "@opencode/plugin/effect";
 import { Array as Arr, Predicate, Schema, String as Str } from "effect";
 
 import { field, ID } from "./kiro.ts";
 
-// Each model Kiro lists says which request fields it takes for thinking
-// (additionalModelRequestFieldsSchema): Claude 4.6 and later take Anthropic's
-// adaptive thinking with an effort, GPT takes a reasoning effort. Models it
-// lists none for (Auto, Claude 4.5) are asked to think in the prompt, with a
-// budget, as kiro-cli asked before the fields existed.
 export const BUDGETS = new Map([
   ["low", 10_000],
   ["medium", 20_000],
@@ -21,9 +13,6 @@ export const BUDGETS = new Map([
 const PROMPT_EFFORTS = ["low", "medium", "high", "max"];
 export const thinks = (id: string) => /claude/iu.test(id) || id === "auto";
 
-// KiroModel is a model as Kiro lists it, kept in the plugin's storage
-// between runs. fields is the request fields it takes for thinking:
-// Anthropic's, OpenAI's, or none.
 export const KiroModel = Schema.Struct({
   context: Schema.Finite,
   efforts: Schema.Array(Schema.String),
@@ -32,20 +21,17 @@ export const KiroModel = Schema.Struct({
   images: Schema.Boolean,
   maxTokens: Schema.optional(Schema.Tuple([Schema.Finite, Schema.Finite])),
   name: Schema.String,
-  off: Schema.optional(Schema.Boolean), // thinking can be turned off
+  off: Schema.optional(Schema.Boolean),
   output: Schema.Finite,
-  summarized: Schema.optional(Schema.Boolean), // the thinking can be summarized
+  summarized: Schema.optional(Schema.Boolean),
 });
 export type KiroModel = typeof KiroModel.Type;
 
-// a list saved by an earlier run, if it still reads as one
 export const decodeSaved = Schema.decodeUnknownOption(
   Schema.NonEmptyArray(KiroModel)
 );
-// whether two lists hold the same models, in the same order
 export const sameModels = Schema.toEquivalence(Schema.Array(KiroModel));
 
-// until Kiro has listed the account's models: Auto, which picks one for each request
 export const FALLBACK: ReadonlyArray<KiroModel> = [
   {
     context: 200_000,
@@ -58,10 +44,8 @@ export const FALLBACK: ReadonlyArray<KiroModel> = [
   },
 ];
 
-// a JSON schema's enum, as a model's request fields give one
 const Values = Schema.Array(Schema.Unknown);
 const Enum = field(Schema.Struct({ enum: field(Values) }));
-// a JSON schema object's properties, as a model's request fields give them
 const withProperties = <F extends Schema.Struct.Fields>(fields: F) => {
   const properties = field(Schema.Struct(fields));
   return field(Schema.Struct({ properties }));
@@ -82,10 +66,8 @@ const TokenLimits = Schema.Struct({
   maxOutputTokens: field(Schema.Finite),
 });
 
-// the JSON schema of the request fields a model takes
 const RequestFieldsSchema = Schema.Struct({ properties: field(RequestFields) });
 
-// a model as List-Available-Models gives it
 const ListedModel = Schema.Struct({
   additionalModelRequestFieldsSchema: field(RequestFieldsSchema),
   modelId: Schema.String,
@@ -100,9 +82,6 @@ type Fields = NonNullable<
   NonNullable<ListedModel["additionalModelRequestFieldsSchema"]>["properties"]
 >;
 
-// thinkingOf is how a listed model takes thinking: the style of its
-// request fields, the efforts it takes, and whether thinking can be turned
-// off or summarized
 function thinkingOf(
   fields: Fields
 ): Pick<KiroModel, "fields" | "efforts" | "off" | "summarized"> {
@@ -157,41 +136,35 @@ function variantsOf(model: KiroModel): Array<Model.Variant> {
   } else if (thinks(model.id)) {
     levels = PROMPT_EFFORTS;
   }
-  // each level reaches http.request as the body's output_config.effort
   return Arr.map(levels, (effort) => ({
-    // SAFETY: a variant's id is any string the provider picks; OpenCode brands it
-    id: effort as Model.VariantID,
+    id: Model.VariantID.make(effort),
     settings: { effort },
   }));
 }
 
-// modelInfo is a model as OpenCode's catalog holds it.
 export function modelInfo(model: KiroModel): Model.Info {
-  // SAFETY: OpenCode's IDs are branded strings; a model's is the id Kiro
-  // lists, and the provider's is this plugin's ID
   return {
     capabilities: {
       input: model.images ? ["text", "image"] : ["text"],
       output: ["text"],
       tools: true,
     },
-    cost: [],
-    enabled: true,
-    id: model.id as Model.ID,
-    limit: {
-      context: model.context || 200_000,
-      output: model.output || 32_000,
-    },
-    modelID: model.id as Model.ID,
-    name: model.name,
-    providerID: ID as Provider.ID,
-    status: "active",
-    time: { released: 0 },
-    variants: variantsOf(model),
-    // the Anthropic route would send these for Claude 5 by its model id; Kiro takes neither
     compatibility: {
       supportsEffortUpdates: false,
       supportsThinkingBlockBinding: false,
     },
+    cost: [],
+    enabled: true,
+    id: Model.ID.make(model.id),
+    limit: {
+      context: model.context || 200_000,
+      output: model.output || 32_000,
+    },
+    modelID: Model.ID.make(model.id),
+    name: model.name,
+    providerID: Provider.ID.make(ID),
+    status: "active",
+    time: { released: 0 },
+    variants: variantsOf(model),
   };
 }

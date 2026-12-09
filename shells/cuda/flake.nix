@@ -1,5 +1,4 @@
 {
-  # cuda setup from https://gist.github.com/r3rer3/de4be0ad6be012264c641222eecb359a
   description = "CUDA";
 
   inputs = {
@@ -44,7 +43,6 @@
         ];
 
         shellHook = ''
-          # CUDA setup
           export CUDA_PATH=${pkgs.cudaPackages.cudatoolkit}
           export EXTRA_LDFLAGS="-L/lib -L${pkgs.linuxPackages.nvidia_x11}/lib"
           export EXTRA_CCFLAGS="-I/usr/include"

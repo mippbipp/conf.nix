@@ -28,7 +28,6 @@
           zoom-us
           code-cursor
           inputs.xmcl.packages.${pkgs.stdenv.hostPlatform.system}.default
-          # https://wiki.nixos.org/wiki/LibreOffice
           libreoffice
           hunspell
           hunspellDicts.en_US

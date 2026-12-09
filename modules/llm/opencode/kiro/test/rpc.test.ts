@@ -1,12 +1,8 @@
-// The usage RPC's contract, through src/rpc.ts: what OpenCode lets through
-// to the server's handler and back to the sidebar.
-
 import { assert, describe, it } from "@effect/vitest";
 import { Effect, type StandardSchema } from "effect";
 
 import { KiroRpc } from "../src/rpc.ts";
 
-// what OpenCode does with a Standard Schema: the value, or why not
 const check = <A>(
   schema: StandardSchema.StandardSchemaV1<unknown, A>,
   value: unknown

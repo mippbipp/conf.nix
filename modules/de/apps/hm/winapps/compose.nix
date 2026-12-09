@@ -1,49 +1,40 @@
-{ config, username }:
+{
+  config,
+  username,
+  oem,
+}:
 ''
-  # For documentation, FAQ, additional configuration options and technical help, visit: https://github.com/dockur/windows
-
-  name: "winapps" # Docker Compose Project Name.
+  name: "winapps"
   volumes:
-    # Create Volume 'data'.
-    # Located @ '/var/lib/docker/volumes/winapps_data/_data' (Docker).
-    # Located @ '/var/lib/containers/storage/volumes/winapps_data/_data' or '~/.local/share/containers/storage/volumes/winapps_data/_data' (Podman).
     data:
   services:
     windows:
       image: ghcr.io/dockur/windows:latest
-      container_name: WinApps # Created Docker VM Name.
+      container_name: WinApps
       environment:
-        # Version of Windows to configure. For valid options, visit:
-        # https://github.com/dockur/windows?tab=readme-ov-file#how-do-i-select-the-windows-version
-        # https://github.com/dockur/windows?tab=readme-ov-file#how-do-i-install-a-custom-image
         VERSION: "11"
-        RAM_SIZE: "8G" # RAM allocated to the Windows VM.
-        CPU_CORES: "6" # CPU cores allocated to the Windows VM.
-        DISK_SIZE: "256G" # Size of the primary hard disk.
-        #DISK2_SIZE: "32G" # Uncomment to add an additional hard disk to the Windows VM. Ensure it is mounted as a volume below.
-        USERNAME: "${username}" # Uncomment to set a custom Windows username. The default is 'Docker'.
-        PASSWORD: "asdf" # Uncomment to set a password for the Windows user. There is no default password.
-        HOME: "${config.home.homeDirectory}" # Set path to Linux user home folder.
-      privileged: false # Grant the Windows VM extended privileges.
+        RAM_SIZE: "8G"
+        CPU_CORES: "6"
+        DISK_SIZE: "256G"
+        USERNAME: "${username}"
+        PASSWORD: "asdf"
+        HOME: "${config.home.homeDirectory}"
+      privileged: false
       ports:
-        - 8006:8006 # Map '8006' on Linux host to '8006' on Windows VM --> For VNC Web Interface @ http://127.0.0.1:8006.
-        - 3389:3389/tcp # Map '3389' on Linux host to '3389' on Windows VM --> For Remote Desktop Protocol (RDP).
-        - 3389:3389/udp # Map '3389' on Linux host to '3389' on Windows VM --> For Remote Desktop Protocol (RDP).
+        - 8006:8006
+        - 3389:3389/tcp
+        - 3389:3389/udp
       cap_add:
         - NET_ADMIN
-      stop_grace_period: 120s # Wait 120 seconds before sending SIGTERM when attempting to shut down the Windows VM.
-      restart: on-failure # Restart the Windows VM if the exit code indicates an error.
+      stop_grace_period: 120s
+      restart: on-failure
       volumes:
-        - data:/storage # Mount volume 'data' to use as Windows 'C:' drive.
-        - ${config.home.homeDirectory}:/shared # Mount Linux user home directory @ '\\host.lan\Data'.
-        #- /path/to/second/hard/disk:/storage2 # Uncomment to mount the second hard disk within the Windows VM. Ensure 'DISK2_SIZE' is specified above.
-        # - ${./oem}:/oem # Enables automatic post-install execution of 'oem/install.bat', applying Windows registry modifications contained within 'oem/RDPApps.reg'.
-        #- /path/to/windows/install/media.iso:/custom.iso # Uncomment to use a custom Windows ISO. If specified, 'VERSION' (e.g. 'tiny11') will be ignored.
+        - data:/storage
+        - ${config.home.homeDirectory}:/shared
+        - ${oem}:/oem
       devices:
-        - /dev/kvm # Enable KVM.
-        - /dev/net/tun # Enable tuntap
-        #- /dev/sdX:/disk1 # Uncomment to mount a disk directly within the Windows VM (Note: 'disk1' will be mounted as the main drive).
-        #- /dev/sdY:/disk2 # Uncomment to mount a disk directly within the Windows VM (Note: 'disk2' and higher will be mounted as secondary drives).
-      group_add:      # uncomment this line and the next one for using rootless podman containers
-        - keep-groups # to make /dev/kvm work with podman. needs "crun" installed, "runc" will not work! Add your user to the 'kvm' group or another that can access /dev/kvm.
+        - /dev/kvm
+        - /dev/net/tun
+      group_add:
+        - keep-groups
 ''

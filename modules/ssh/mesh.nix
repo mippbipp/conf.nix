@@ -1,19 +1,12 @@
-# Fleet SSH mesh views: one owner for peer and LUKS client entries.
 { lib }:
 let
-  # Everyone but me
   exceptSelf = hosts: host: lib.filterAttrs (name: _: name != host) hosts;
 
-  # Owners of the pewter-LUKS recipients: the unlocksPewter Role flag.
-  # One flag, two readers (mesh entries here, initrd keys on pewter), so no list
-  # to drift.
   luksUnlockers = hosts: lib.attrNames (lib.filterAttrs (_: peer: peer.unlocksPewter) hosts);
 in
 {
   inherit exceptSelf luksUnlockers;
 
-  # Mesh entries for dialable peers: the tailnet name on port 22.
-  # External records stay excluded by code, not just by default-false.
   peerEntries =
     {
       hosts,
@@ -25,9 +18,6 @@ in
       user = username;
     }) (lib.filterAttrs (_: peer: peer.acceptsTailnetSsh && !peer.external) (exceptSelf hosts host));
 
-  # Pre-boot LUKS entries, one per LUKS host, only for key holders.
-  # Assumption: a single LUKS host (pewter); a second one needs per-host
-  # recipient lists instead of the shared `luksUnlockers`.
   luksEntries =
     { hosts, host }:
     let

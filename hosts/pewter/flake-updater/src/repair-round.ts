@@ -20,27 +20,22 @@ import { isBlocked } from "./scope.ts";
 
 export interface RoundRequest {
   readonly failures: ReadonlyArray<CheckFailure>;
-  /** Why the previous round was discarded, if it was. */
   readonly feedback: Option.Option<string>;
   readonly main: FlakeLock;
   readonly pr: PullRequest;
   readonly round: number;
-  /** Continue this Flake fixer session; the first round opens one. */
   readonly session: Option.Option<string>;
 }
 
 export type RoundOutcome = Data.TaggedEnum<{
   AgentFailed: { readonly error: AgentError };
-  /** Committed on top of the branch and pushed. */
   Committed: {
-    /** Inputs now held back at main's revision. */
     readonly reverted: ReadonlyArray<string>;
     readonly reviewRequired: boolean;
     readonly session: string;
     readonly sha: string;
     readonly summary: string;
   };
-  /** Nothing committed; the reason goes into the next round's prompt. */
   Discarded: { readonly reason: string; readonly session: string };
   GaveUp: { readonly session: string; readonly summary: string };
 }>;
@@ -55,10 +50,6 @@ const sorted = (paths: ReadonlyArray<string>) =>
 const withoutLock = (paths: ReadonlyArray<string>) =>
   Arr.filter(paths, (path) => path !== "flake.lock");
 
-/**
- * Why the Updater must discard a round, if it must. A discarded round is
- * never committed; the agent hears the reason in the next round.
- */
 const rejection = (
   imported: ImportedTree,
   report: RepairReport
@@ -79,8 +70,6 @@ const rejection = (
     );
   }
 
-  // A nested repository imports as a gitlink pinning any commit, which no
-  // blocked path or report check can vet.
   if (Arr.isReadonlyArrayNonEmpty(imported.gitlinks)) {
     return Option.some(
       `The round added or moved submodule commits (${sorted(imported.gitlinks)}), so it was discarded. Do not create git repositories in the workspace.`
@@ -108,10 +97,6 @@ const describeChanges = (main: FlakeLock, head: FlakeLock) =>
     "\n"
   );
 
-/**
- * Rebuilds flake.lock from the requested reverts, reads the workspace back
- * and commits it, unless the round has to be discarded.
- */
 const commitRound = Effect.fn("RepairRound.commitRound")(function* (
   request: RoundRequest,
   before: FlakeLock,
@@ -162,10 +147,6 @@ const commitRound = Effect.fn("RepairRound.commitRound")(function* (
   });
 });
 
-/**
- * One Flake fixer round on the branch's HEAD: export the workspace, run the
- * agent, then commit and push what it did or say why it was not kept.
- */
 export const repairRound = Effect.fn("RepairRound.run")(function* (
   request: RoundRequest
 ) {

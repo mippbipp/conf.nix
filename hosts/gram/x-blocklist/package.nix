@@ -9,7 +9,6 @@
   opencode-browse,
 }:
 let
-  # The Bun workspace root; this package builds from there.
   root = ../../..;
 in
 stdenvNoCC.mkDerivation {
@@ -56,11 +55,8 @@ stdenvNoCC.mkDerivation {
     makeWrapper
   ];
 
-  # The root `postinstall` would run bun2nix; checkPhase runs `prepare`.
   dontRunLifecycleScripts = true;
 
-  # One file with every dependency inlined, so the output needs no
-  # node_modules.
   buildPhase = ''
     runHook preBuild
     bun build hosts/gram/x-blocklist/src/main.ts \
@@ -72,8 +68,6 @@ stdenvNoCC.mkDerivation {
   nativeCheckInputs = [ autoPatchelfHook ];
   checkInputs = [ stdenv.cc.cc.lib ];
 
-  # `bun --bun` runs every `#!/usr/bin/env node` script with Bun, so the
-  # checks need no Node.js.
   doCheck = true;
   checkPhase = ''
     runHook preCheck

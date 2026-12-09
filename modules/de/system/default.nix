@@ -17,7 +17,6 @@
     libnotify
   ];
 
-  # Bluetooth Support
   hardware.bluetooth = {
     enable = true;
     powerOnBoot = true;

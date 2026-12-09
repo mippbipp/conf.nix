@@ -1,7 +1,4 @@
 /* oxlint-disable effecttsgo/node-builtin-import, effecttsgo/process-env, node/no-process-env, node/no-sync -- the plugin reads HOME, PATH and the sign-in files through process.env and node:fs, so the throwaway HOME is built and read with them */
-// A throwaway HOME for a test file, and the sign-ins kiro-cli and the Kiro
-// IDE keep, written into it as they keep them. PATH is empty so kiro-cli is
-// never run. The plugin reads both on each call.
 
 import { Database } from "bun:sqlite";
 import {
@@ -24,9 +21,7 @@ import { toJson } from "./json.ts";
 export const PROFILE =
   "arn:aws:codewhisperer:us-east-1:111111111111:profile/TEST";
 
-// the wall clock's time, which the sign-ins' expiries are written against
 export const nowMs = () => DateTime.toEpochMillis(DateTime.nowUnsafe());
-// isoAt is an epoch ms time as kiro-cli and the IDE write it
 export const isoAt = (ms: number) =>
   DateTime.formatIso(DateTime.makeUnsafe(ms));
 
@@ -50,7 +45,6 @@ export function throwawayHome() {
   const ideToken = path.join(ideDir, "kiro-auth-token.json");
   const bin = path.join(HOME, ".local", "bin");
 
-  // kiroCli writes kiro-cli's database with these rows, in place of any before it
   function kiroCli(
     rows: Array<{
       key: string;
@@ -81,8 +75,6 @@ export function throwawayHome() {
     db.close();
   }
 
-  // signIn writes a kiro-cli IAM Identity Center sign-in, as kiro-cli keeps
-  // it. A null start or profile leaves it out.
   function signIn({
     access = "old",
     expires = nowMs() + 60 * 60_000,
@@ -127,7 +119,6 @@ export function throwawayHome() {
     ]);
   }
 
-  // stored is the token kiro-cli keeps under key
   const stored = (key = "kirocli:odic:token") =>
     Effect.sync(() => {
       const db = new Database(dbPath, { readonly: true });
@@ -140,8 +131,6 @@ export function throwawayHome() {
       return row?.value ?? "null";
     }).pipe(Effect.flatMap(decodeToken));
 
-  // signInIDE writes the Kiro IDE's token file, and the client registration
-  // its clientIdHash names
   function signInIDE(
     token: Schema.JsonObject,
     registration?: Schema.JsonObject
@@ -156,22 +145,15 @@ export function throwawayHome() {
     Effect.sync(() => readFileSync(ideToken, "utf8")).pipe(
       Effect.flatMap(decodeToken)
     );
-  // whether a write-back of the IDE's token file left its temporary file
   const ideTempLeft = () => existsSync(`${ideToken}.opencode-tmp`);
 
-  // signOut leaves neither kiro-cli nor the IDE signed in
   function signOut() {
     rmSync(dbPath, { force: true });
     rmSync(path.join(HOME, ".aws"), { force: true, recursive: true });
   }
 
-  // readOnly makes kiro-cli's database one the plugin may read but not
-  // write, or writable again
   const readOnly = (on: boolean) => chmodSync(dbPath, on ? 0o444 : 0o644);
 
-  // installKiroCli puts a kiro-cli in ~/.local/bin, where the plugin looks
-  // with PATH empty. Its `debug refresh-auth-token` writes token as
-  // kiro-cli's sign-in. removeKiroCli takes it away.
   function installKiroCli(token: Schema.JsonObject) {
     mkdirSync(bin, { recursive: true });
     const script = path.join(bin, "refresh.ts");

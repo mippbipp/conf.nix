@@ -78,6 +78,19 @@ describe("a blocklist run", () => {
     })
   );
 
+  it.effect("stops at an empty page even when it still has a cursor", () =>
+    Effect.gen(function* () {
+      const x = new FakeX([account("old")]);
+      x.endless = true;
+      const clankwall = new FakeClankwall([account("old")]);
+
+      const report = yield* runIn(x, clankwall);
+
+      assert.strictEqual(report.blockedBefore, 1);
+      assert.strictEqual(x.pageReads, 2);
+    })
+  );
+
   it.effect("sends nothing in a dry run and reports what it would do", () =>
     Effect.gen(function* () {
       const x = new FakeX([account("cleared")]);
@@ -167,7 +180,6 @@ describe("a blocklist run", () => {
   it.effect("confirms by account ID, whatever handle X answers with", () =>
     Effect.gen(function* () {
       const x = new FakeX([]);
-      // Clankwall lowercases usernames and can hold an old one.
       const clankwall = new FakeClankwall([account("someone")]);
 
       x.answeredAs.set("someone", { handle: "SomeOne_2", id: "id-someone" });

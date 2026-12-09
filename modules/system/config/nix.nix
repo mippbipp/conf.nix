@@ -8,10 +8,9 @@
     allowUnfree = true;
   };
   environment.sessionVariables = {
-    NIXPKGS_ALLOW_UNFREE = "1"; # for one-off commands like `nix-shell`
+    NIXPKGS_ALLOW_UNFREE = "1";
   };
 
-  # Optimization settings and garbage collection automation
   nix = {
     settings = {
       auto-optimise-store = true;
@@ -19,7 +18,6 @@
         "nix-command"
         "flakes"
       ];
-      # Owned by globals.cache; the attic-cache-sync check pins the CI copy.
       substituters = globals.cache.substituters;
       trusted-public-keys = globals.cache.trustedKeys;
       trusted-users = [ username ];

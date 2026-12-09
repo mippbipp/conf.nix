@@ -1,8 +1,3 @@
-// The Kiro section of the session sidebar: the account's plan and credits
-// this month, and what the session has spent. The server part (index.ts)
-// answers over the RPC in rpc.ts, and says when to ask again; sidebar.ts
-// says what the answer shows as.
-
 /* oxlint-disable typescript/no-unsafe-return -- Solid's JSX.Element includes DOM's Node, which this package's lib leaves out, so the type-aware lint reads JSX as an error type */
 
 import { Plugin } from "@opencode/plugin/tui";
@@ -48,7 +43,6 @@ function KiroUsage(props: { context: Plugin.Context; sessionID: string }) {
     equals: (before, now) => before?.directory === now?.directory,
   });
 
-  // the client changes when the server restarts, so it is read each time
   const ask = () =>
     Promise.try(() =>
       props.context.client
@@ -66,11 +60,6 @@ function KiroUsage(props: { context: Plugin.Context; sessionID: string }) {
     ask
   );
 
-  // Asked again when the server says so, and when a reply ends. The server
-  // says so after every reply that ends well, one that cost nothing or
-  // whose account read failed too. A reply's end still asks because events
-  // can be missed: the subscription is on the client at mount, which a
-  // server restart replaces, and a disconnected one misses what is sent.
   const stop = props.context.client
     .rpc(KiroRpc)
     .events.on("updated", () => void refetch());

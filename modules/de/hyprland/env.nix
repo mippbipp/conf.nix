@@ -1,7 +1,6 @@
 { config, ... }:
 {
   xdg.configFile."uwsm/env".text = ''
-    # hyprland
     export SDL_VIDEODRIVER=wayland
     export CLUTTER_BACKEND=wayland
     export GDK_BACKEND=wayland,x11,*
@@ -14,16 +13,8 @@
     export XDG_SESSION_TYPE=wayland
     export XDG_SESSION_DESKTOP=Hyprland
 
-    # nix
     export NIXOS_OZONE_WL=1
 
-    # display: primary-renderer policy (docs/adr/0003-gram-gpu-policy.md): no
-    # session-wide NVIDIA environment variables; apps follow Hyprland's GPU.
-    # AQ_DRM_DEVICES is colon-separated, first = primary renderer (Hyprland/aquamarine).
-    # GPUs that don't own the internal panel (eDP/DSI/LVDS) come first, those with
-    # a connected display before the rest, then the panel GPUs. With the lid
-    # closed and a display elsewhere, the panel GPUs are left out. Auto-detected
-    # at login, surviving unstable DRM card numbering.
     {
       _panel=
       _display=
@@ -51,12 +42,8 @@
         [ -e "$_l" ] && grep -q closed "$_l" && _lid=closed
       done
       if [ "$_lid" = closed ] && [ -n "$_display" ]; then
-        # The panel is off, so no frame has to cross GPUs. The panel stays off
-        # until the next login.
         _list=''${_display}''${_rest}
       else
-        # The panel GPU rejects the first GPU's buffers on gram (NVIDIA to
-        # Intel), so aquamarine copies panel frames through the CPU.
         _list=''${_display}''${_rest}''${_panel}
       fi
       _list=''${_list#:}
@@ -68,7 +55,6 @@
   '';
 
   xdg.configFile."uwsm/env-hyprland".text = ''
-    # hyprcursor
     export HYPRCURSOR_THEME=${config.stylix.cursor.name}
     export HYPRCURSOR_SIZE=${toString config.stylix.cursor.size}
   '';

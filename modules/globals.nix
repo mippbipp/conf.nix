@@ -1,12 +1,3 @@
-# Globals: the single source for facts that outlive any one module.
-#
-# Evaluated once in flake.nix with lib.evalModules. Per-machine records are
-# typed so a typo'd or mistyped Role flag fails evaluation.
-#
-# Globals describes already-declared hosts (see ADR-0010). Host<->record
-# correspondence (every NixOS host has a non-external record and vice versa)
-# cannot see flake outputs from in here, so it lives in the
-# fleet-correspondence flake check instead.
 { lib, ... }:
 let
   hostRecord = {
@@ -109,7 +100,7 @@ in
   };
 
   config = {
-    user.name = "mippbipp"; # also matches git username
+    user.name = "mippbipp";
 
     nextdns = rec {
       id = "7b9721";
@@ -121,12 +112,6 @@ in
       ];
     };
 
-    # Attic cache: the single owner for every cache string in the flake.
-    # Structured URL/key pairs (positional lists drift); the fleet entry is
-    # derived from endpoint/cacheName so the three spellings of the own cache
-    # (host, URL, cache:ref) collapse to two strings. Consumers (nix.nix pull
-    # lists, attic.nix serving path, nrs push) interpolate the derived
-    # values; the attic-cache-sync flake check pins the Build gate YAML.
     cache = rec {
       host = "cache.mippbipp.com";
       endpoint = "https://${host}";
@@ -161,8 +146,6 @@ in
       trustedKeys = map (c: c.key) caches;
     };
 
-    # Tailnet identity: MagicDNS suffix for serve URLs. Assigned by Tailscale and
-    # stable unless the tailnet is renamed.
     tailnet = {
       suffix = "wampus-gamut.ts.net";
     };
@@ -186,7 +169,7 @@ in
         pubkey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJFlGnfX0uWipIXc1rpZap0ZxEdGTi4s+QhxriJ5bBcM mippbipp@warpe";
       };
       pewter = {
-        sshPort = 2222; # set in oracle cloud security list ingress rules, used for luks unlocking
+        sshPort = 2222;
         luksHostname = "129.146.202.171";
         syncId = "POHLBBF-3AOYWFT-OK46SCB-Z4O4VHV-5NFB5MH-SX2OP5M-GNYZSTT-5VKEPQT";
         isExitNode = true;

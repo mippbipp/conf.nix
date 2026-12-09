@@ -21,10 +21,6 @@ const github = (repo: string, rev: string) => ({
   type: "github",
 });
 
-/**
- * nixos-hardware at a fixed revision whose own nixpkgs input is a real child
- * node at `nestedRev`, beside a root nixpkgs at `rev`.
- */
 const nestedLock = (rev: string, nestedRev: string) =>
   FlakeLock.make({
     nodes: {
@@ -49,7 +45,6 @@ const nestedLock = (rev: string, nestedRev: string) =>
     version: 7,
   });
 
-/** A root input whose locked attributes carry no narHash. */
 const bareLock = (rev: string) =>
   FlakeLock.make({
     nodes: {
@@ -147,8 +142,6 @@ describe("branch state", () => {
 
   it.effect("keeps the held-back marker stable across runs", () =>
     Effect.sync(() => {
-      // Issue bodies outlive this code: a changed digest closes every open
-      // held-back issue on the next run.
       assert.strictEqual(
         heldBackMarker(bareLock("aaaaaaa"), "tool"),
         "<!-- flake-update main-entry=b32bec51 -->"

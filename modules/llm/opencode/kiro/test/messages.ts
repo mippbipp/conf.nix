@@ -1,9 +1,6 @@
-// Messages requests for a test: Codex's view_image turn (yetone/magpie#1861),
-// and PNGs built at the sizes a report gave (magpie-community/plugins#428).
-
 import { crc32, deflateSync } from "node:zlib";
 
-import { Array as Arr } from "effect";
+import { Array as Arr, Schema } from "effect";
 
 import type { KiroRequest, MessagesRequest } from "../src/conversation.ts";
 
@@ -23,7 +20,6 @@ export const image = (data: string, media_type = "image/png") => ({
   type: "image",
 });
 
-// Codex's turn: view_image called, and answered with content
 export const viewImage = (
   content: Blocks
 ): MessagesRequest & {
@@ -71,8 +67,6 @@ export const viewImage = (
   ],
 });
 
-// codex is view_image answered with the image, then (when follow) a reply
-// and a text-only question, the image still in history
 export function codex(data: string, follow = false) {
   const req = viewImage([image(data)]);
   if (follow) {
@@ -97,11 +91,6 @@ export const usersOf = (conversation: Conversation) =>
 export const imagesOf = (conversation: Conversation) =>
   Arr.flatMap(usersOf(conversation), (input) => input.images ?? []);
 
-// ---- PNGs --------------------------------------------------------------------------
-
-// Kiro turns away an image whose Base64 is over 5 MiB: Codex's view_image
-// gave a PNG of 4,171,428 bytes, 5,561,904 as Base64, and Kiro refused that
-// turn and every later one, as the image stays in history.
 export const LIMIT = 5 * 1024 * 1024;
 export const REPORTED_RAW = 4_171_428;
 export const REPORTED_B64 = 5_561_904;
@@ -119,14 +108,11 @@ const ihdr = (width: number, height: number) => {
   const data = Buffer.alloc(13);
   data.writeUInt32BE(width, 0);
   data.writeUInt32BE(height, 4);
-  data[8] = 8; // bit depth
-  data[9] = 2; // RGB
+  data[8] = 8;
+  data[9] = 2;
   return pngChunk("IHDR", data);
 };
 
-// png is a width×height RGB PNG of noise (seeded, so the same each run: the
-// worst case for a codec) or of flat grey, made exactly size bytes long with a
-// private ancillary chunk, which no decoder looks at.
 export function png(
   width: number,
   height: number,
@@ -171,9 +157,8 @@ export function png(
   ]);
 }
 
-// bomb is a header saying 20000×20000 (400M pixels) with almost nothing behind it
 export function bomb(size: number) {
-  // oxlint-disable-next-line node/no-sync -- see png
+  // oxlint-disable-next-line node/no-sync -- the PNGs are fixtures built once, as the module loads
   const idat = pngChunk("IDAT", deflateSync(Buffer.alloc(1000)));
   const end = pngChunk("IEND", Buffer.alloc(0));
   const head = Buffer.concat([PNG_SIG, ihdr(20_000, 20_000)]);
@@ -186,6 +171,83 @@ export function bomb(size: number) {
   ]);
 }
 
-// the reporter's image: a 1389×1000 noise PNG, 4,171,428 bytes
 export const reported = png(1389, 1000, { size: REPORTED_RAW });
 export const REPORTED = reported.toString("base64");
+
+const Str = Schema.String;
+const CachePoint = Schema.Struct({ type: Schema.Literal("default") });
+const Cache = Schema.optional(CachePoint);
+const KiroImage = Schema.Struct({
+  format: Str,
+  source: Schema.Struct({ bytes: Str }),
+});
+const ToolSpecification = Schema.Struct({
+  description: Str,
+  inputSchema: Schema.Struct({ json: Schema.Unknown }),
+  name: Str,
+});
+const KiroTool = Schema.Union([
+  Schema.Struct({ toolSpecification: ToolSpecification }),
+  Schema.Struct({ cachePoint: CachePoint }),
+]);
+const ResultText = Schema.Struct({ text: Str });
+const ToolResult = Schema.Struct({
+  content: Schema.mutable(Schema.Array(ResultText)),
+  status: Schema.Literals(["success", "error"]),
+  toolUseId: Str,
+});
+const ToolUse = Schema.Struct({
+  input: Schema.Record(Str, Schema.Unknown),
+  name: Str,
+  toolUseId: Str,
+});
+const ToolResults = Schema.mutable(Schema.Array(ToolResult));
+const ToolUses = Schema.mutable(Schema.Array(ToolUse));
+const KiroTools = Schema.mutable(Schema.Array(KiroTool));
+const KiroImages = Schema.mutable(Schema.Array(KiroImage));
+const InputContext = Schema.Struct({
+  toolResults: Schema.optional(ToolResults),
+  tools: Schema.optional(KiroTools),
+});
+const UserInput = Schema.Struct({
+  cachePoint: Cache,
+  content: Str,
+  images: Schema.optional(KiroImages),
+  modelId: Str,
+  origin: Schema.Literal("KIRO_CLI"),
+  userInputMessageContext: Schema.optional(InputContext),
+});
+const AssistantResponse = Schema.Struct({
+  cachePoint: Cache,
+  content: Str,
+  toolUses: Schema.optional(ToolUses),
+});
+const Entry = Schema.Struct({
+  assistantResponseMessage: Schema.optional(AssistantResponse),
+  userInputMessage: Schema.optional(UserInput),
+});
+const Effort = Schema.Struct({ effort: Str });
+const FieldsThinking = Schema.Struct({
+  display: Schema.optional(Schema.Literal("summarized")),
+  type: Schema.Literals(["adaptive", "disabled"]),
+});
+const Fields = Schema.Struct({
+  max_tokens: Schema.optional(Schema.Finite),
+  output_config: Schema.optional(Effort),
+  reasoning: Schema.optional(Effort),
+  thinking: Schema.optional(FieldsThinking),
+});
+const History = Schema.mutable(Schema.Array(Entry));
+const ConversationState = Schema.Struct({
+  agentTaskType: Schema.Literal("vibe"),
+  chatTriggerType: Schema.Literal("MANUAL"),
+  conversationId: Str,
+  currentMessage: Schema.Struct({ userInputMessage: UserInput }),
+  history: Schema.optional(History),
+});
+export const KiroRequestSchema: Schema.Codec<KiroRequest> = Schema.Struct({
+  additionalModelRequestFields: Schema.optional(Fields),
+  agentMode: Schema.Literal("vibe"),
+  conversationState: ConversationState,
+  profileArn: Schema.optional(Str),
+});

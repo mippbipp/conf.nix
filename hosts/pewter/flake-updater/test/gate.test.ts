@@ -61,7 +61,6 @@ const required = [
   "flake-update-scope",
 ];
 
-/** Canned `gh` output; the last rollup repeats once the list runs out. */
 class FakeGitHub {
   public rulesetJson = ruleset(required);
   public rollups: Array<string> = [];

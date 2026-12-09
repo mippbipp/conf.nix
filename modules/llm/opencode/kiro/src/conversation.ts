@@ -1,11 +1,3 @@
-// One turn of a conversation with Kiro, translated both ways. The Anthropic
-// Messages request OpenCode sends becomes the conversation Kiro's
-// generateAssistantResponse takes, and the AWS event stream Kiro answers
-// with becomes Messages' SSE events. What a turn decides once, open decides:
-// how the model is asked to think (request fields, or a budget told in the
-// prompt that the reply's <thinking> tags then answer) and the names Kiro
-// is sent tools under, which the reply maps back.
-
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 
 import {
@@ -35,11 +27,6 @@ import {
 import { field, IDLE_SECONDS, isSet } from "./kiro.ts";
 import { BUDGETS, type KiroModel, thinks } from "./models.ts";
 
-// ---- the request: Messages → a Kiro conversation ---------------------------------------
-
-// The parts of an Anthropic Messages request the plugin reads. OpenCode's
-// own Anthropic route writes it, so it is taken to be of this shape, and
-// every field is still read as if it might be missing.
 interface Block {
   cache_control?: unknown;
   content?: string | Array<Block>;
@@ -85,7 +72,61 @@ export interface MessagesRequest {
   tools?: Array<Tool>;
 }
 
-// A Kiro conversation, as generateAssistantResponse takes it.
+const Text = Schema.optional(Schema.String);
+const Flag = Schema.optional(Schema.Boolean);
+const Count = Schema.optional(Schema.Finite);
+const Anything = Schema.optional(Schema.Unknown);
+const lazyBlock = Schema.suspend((): Schema.Codec<Block> => BlockSchema);
+const BlockList = Schema.mutable(Schema.Array(lazyBlock));
+const Blocks = Schema.optional(Schema.Union([Schema.String, BlockList]));
+const Source = Schema.Struct({
+  content: Blocks,
+  data: Text,
+  media_type: Text,
+  type: Text,
+});
+const BlockSchema: Schema.Codec<Block> = Schema.Struct({
+  cache_control: Anything,
+  content: Blocks,
+  id: Text,
+  input: Anything,
+  is_error: Flag,
+  name: Text,
+  source: Schema.optional(Source),
+  text: Text,
+  title: Text,
+  tool_use_id: Text,
+  type: Text,
+});
+const MessageSchema = Schema.Struct({ content: Blocks, role: Text });
+const ToolSchema = Schema.Struct({
+  cache_control: Anything,
+  description: Text,
+  input_schema: Anything,
+  name: Text,
+  type: Text,
+});
+const OutputFormatSchema = Schema.Struct({ schema: Anything, type: Text });
+const OutputConfig = Schema.Struct({
+  effort: Text,
+  format: Schema.optional(OutputFormatSchema),
+});
+const Thinking = Schema.Struct({ budget_tokens: Count, type: Text });
+const MessageList = Schema.mutable(Schema.Array(MessageSchema));
+const ToolList = Schema.mutable(Schema.Array(ToolSchema));
+export const MessagesRequestSchema: Schema.Codec<MessagesRequest> =
+  Schema.Struct({
+    max_tokens: Count,
+    messages: Schema.optional(MessageList),
+    model: Text,
+    output_config: Schema.optional(OutputConfig),
+    output_format: Schema.optional(OutputFormatSchema),
+    stream: Flag,
+    system: Blocks,
+    thinking: Schema.optional(Thinking),
+    tools: Schema.optional(ToolList),
+  });
+
 interface KiroImage {
   format: string;
   source: { bytes: string };
@@ -133,9 +174,7 @@ interface Entry {
   assistantResponseMessage?: AssistantResponse;
   userInputMessage?: UserInput;
 }
-// the thinking fields Kiro passes on to the model
-// a type alias, so it is assignable to the Record Rec.isEmptyRecord takes
-// oxlint-disable-next-line typescript/consistent-type-definitions
+// oxlint-disable-next-line typescript/consistent-type-definitions -- a type alias, so it is assignable to the Record Rec.isEmptyRecord takes
 type Fields = {
   max_tokens?: number;
   output_config?: { effort: string };
@@ -155,13 +194,11 @@ export interface KiroRequest {
   profileArn?: string;
 }
 
-const PROCEED = "Please proceed with the task."; // Kiro takes no empty message
+const PROCEED = "Please proceed with the task.";
 const NO_RESULT = "Tool use was interrupted and did not produce a result.";
-const RESULT_LIMIT = 250_000; // a tool's output is cut at this, as Kiro's own agent cuts it
+const RESULT_LIMIT = 250_000;
 const TOOL_ID = /^[a-zA-Z0-9_.:-]{1,64}$/u;
 
-// toolID is a tool call's id as Kiro takes one: another vendor's becomes
-// one of Kiro's own, the same each time.
 const toolID = (id: string | undefined) =>
   id !== undefined && id !== "" && TOOL_ID.test(id)
     ? id
@@ -179,9 +216,6 @@ const toolID = (id: string | undefined) =>
 // MCP tool names can run longer.
 const TOOL_NAME = /^[a-zA-Z0-9_-]{1,64}$/u;
 
-// toolName is a tool's name as Kiro takes one: another is its head with a
-// hash of the whole name, the same each time, so later turns name it the
-// same way. toolNames maps each such name back.
 const toolName = (given = "") => {
   if (TOOL_NAME.test(given)) {
     return given;
@@ -194,8 +228,6 @@ const toolName = (given = "") => {
   return `${Str.slice(0, 64 - 1 - hash.length)(head)}_${hash}`;
 };
 
-// toolNames is the name the caller knows for each tool a request names that
-// Kiro is sent under another name.
 function toolNames(req: MessagesRequest) {
   const names = new Map<string, string>();
   const add = (name: string | undefined) => {
@@ -234,8 +266,6 @@ function imageFormat(mediaType: string | undefined) {
   return format;
 }
 
-// addImage puts an Anthropic image block in images as Kiro takes it, the
-// bytes inline. One named only by a URL has no bytes to send and is left out.
 function addImage(images: Array<KiroImage>, block: Block) {
   if (
     block.source?.type === "base64" &&
@@ -282,14 +312,11 @@ function documentText(block: Block) {
   return `${title}[a ${block.source?.media_type ?? "document"} attachment]`;
 }
 
-// Thinking is how the model is asked to think: request fields, or a budget
-// told in the prompt.
 interface Thinking {
   budget?: number;
   fields?: Fields;
 }
 
-// effortFields is the thinking fields Kiro lists for kiroModel, set for effort
 function effortFields(kiroModel: KiroModel, effort: string): Fields {
   const fields: Fields = {};
   if (kiroModel.fields === "openai") {
@@ -310,9 +337,6 @@ function effortFields(kiroModel: KiroModel, effort: string): Fields {
   return fields;
 }
 
-// thinkingFields is the request fields Kiro lists for kiroModel: the
-// thinking ones for effort, when the request has one, and the request's
-// max_tokens, within the model's limits
 function thinkingFields(
   req: MessagesRequest,
   kiroModel: KiroModel,
@@ -336,10 +360,6 @@ function thinkingFields(
   return fields;
 }
 
-// thinkingOf is how the model is asked to think, from the effort the
-// variant set (output_config.effort): the request fields Kiro lists for the
-// model (kiroModel), or, for a model it lists none for, a thinking budget
-// for the prompt.
 function thinkingOf(
   req: MessagesRequest,
   model: string,
@@ -365,8 +385,6 @@ function thinkingOf(
   return budget === undefined || !isSet(budget) ? {} : { budget };
 }
 
-// formatText is the structured output a request asks for, said in words:
-// output_config.format with a JSON schema, "" when it asks for none.
 function formatText(req: MessagesRequest) {
   const format = req.output_config?.format ?? req.output_format;
   if (
@@ -382,8 +400,6 @@ function formatText(req: MessagesRequest) {
 
 type KiroMessage = UserInput | AssistantResponse;
 
-// the messages the caller marked for its prompt cache (cache_control),
-// which go to Kiro as a cachePoint on the message they end up in
 type Marked = WeakSet<KiroMessage>;
 function mark(marked: Marked, message: KiroMessage, blocks: Array<Block>) {
   if (Arr.some(blocks, (block) => Boolean(block?.cache_control))) {
@@ -396,8 +412,6 @@ const blocksOf = (message: Message): Array<Block> =>
     ? [{ text: message.content, type: "text" }]
     : (message.content ?? []);
 
-// assistantResponse is an assistant message as Kiro takes it: its text and
-// its tool calls
 function assistantResponse(blocks: Array<Block>): AssistantResponse {
   const texts: Array<string> = [];
   const uses: Array<ToolUse> = [];
@@ -432,8 +446,6 @@ function toolResult(block: Block): ToolResult {
   };
 }
 
-// userInput is a user message as Kiro takes it: its text, its images and
-// its tool results
 function userInput(blocks: Array<Block>, model: string): UserInput {
   const texts: Array<string> = [];
   const images: Array<KiroImage> = [];
@@ -449,8 +461,6 @@ function userInput(blocks: Array<Block>, model: string): UserInput {
       addImage(images, block);
     } else if (block?.type === "tool_result") {
       results.push(toolResult(block));
-      // a tool's images (a screenshot) go with the message, as Kiro's tool
-      // results carry text alone
       if (Arr.isArray(block.content)) {
         addImages(images, block.content);
       }
@@ -468,8 +478,6 @@ function userInput(blocks: Array<Block>, model: string): UserInput {
   return input;
 }
 
-// addAssistant adds response to entries, joined to the message before it
-// when that is the assistant's too. It is the message response ends up in.
 function addAssistant(
   entries: Array<Entry>,
   response: AssistantResponse
@@ -484,8 +492,6 @@ function addAssistant(
   return prev;
 }
 
-// addUser adds input to entries, joined to the message before it when that
-// is the user's too. It is the message input ends up in.
 function addUser(entries: Array<Entry>, input: UserInput): UserInput {
   const prev = entries.at(-1)?.userInputMessage;
   if (prev === undefined) {
@@ -501,8 +507,6 @@ function addUser(entries: Array<Entry>, input: UserInput): UserInput {
   return prev;
 }
 
-// entriesOf is the request's messages as Kiro's conversation, each joined
-// to the one before it when both are the same role's
 function entriesOf(
   req: MessagesRequest,
   model: string,
@@ -511,8 +515,6 @@ function entriesOf(
   const entries: Array<Entry> = [];
   for (const message of req.messages ?? []) {
     const blocks = blocksOf(message);
-    // Kiro has no system role mid-conversation: an update's text is said as
-    // the user's, and one with no text (an effort change) is dropped
     const dropped =
       message.role === "system" &&
       !Arr.some(
@@ -521,7 +523,6 @@ function entriesOf(
       );
     if (message.role === "assistant") {
       const response = assistantResponse(blocks);
-      // a turn that only thought is dropped
       if (response.content !== "" || (response.toolUses?.length ?? 0) > 0) {
         mark(marked, addAssistant(entries, response), blocks);
       }
@@ -532,9 +533,6 @@ function entriesOf(
   return entries;
 }
 
-// dropLeading makes the conversation open with something the user said:
-// tool results with no call before them go, and so does a reply the
-// caller began with
 function dropLeading(entries: Array<Entry>) {
   while (entries.length > 0) {
     const first = entries[0]?.userInputMessage;
@@ -553,8 +551,6 @@ function dropLeading(entries: Array<Entry>) {
   }
 }
 
-// currentMessage is the message being answered, which the conversation
-// ends with: the user's last, or an empty one added
 function currentMessage(entries: Array<Entry>, model: string): UserInput {
   const last = entries.at(-1)?.userInputMessage;
   if (last !== undefined) {
@@ -570,8 +566,6 @@ function currentMessage(entries: Array<Entry>, model: string): UserInput {
   return current;
 }
 
-// answerCalls makes each call answered in the message after it, and only
-// calls: a result with no call goes, and a call with no result gets one
 function answerCalls(entries: Array<Entry>) {
   Arr.forEach(entries, (entry, i) => {
     const input = entry.userInputMessage;
@@ -611,8 +605,6 @@ function answerCalls(entries: Array<Entry>) {
   });
 }
 
-// keepLatestImages drops all but the latest images, as Kiro's own agent
-// sends only those again
 function keepLatestImages(entries: Array<Entry>) {
   let latest = -1;
   for (let i = entries.length - 1; i >= 0; i -= 1) {
@@ -632,9 +624,6 @@ function keepLatestImages(entries: Array<Entry>) {
   });
 }
 
-// systemText is the instructions the first message opens with: the
-// request's system prompt, the answer's format (Kiro has no field for it,
-// so it is told in words) and the thinking budget
 function systemText(req: MessagesRequest, budget: number | undefined) {
   let system = Predicate.isString(req.system) ? req.system : textOf(req.system);
   const format = formatText(req);
@@ -649,8 +638,6 @@ function systemText(req: MessagesRequest, budget: number | undefined) {
   return system;
 }
 
-// kiroTools is the caller's tools, and any the conversation used that it
-// no longer offers, since Kiro rejects a history naming a tool it wasn't given
 function kiroTools(
   req: MessagesRequest,
   entries: Array<Entry>
@@ -660,7 +647,6 @@ function kiroTools(
   const EMPTY = { properties: {}, type: "object" };
   for (const tool of req.tools ?? []) {
     const given = tool?.name;
-    // server tools Kiro hasn't are left out
     const server = (kind: string | undefined) =>
       kind !== undefined &&
       kind !== "" &&
@@ -732,7 +718,6 @@ function placeCachePoints(
   }
 }
 
-// kiroRequest builds the Kiro request for req, for the profile it is sent with
 const kiroRequest =
   (req: MessagesRequest, model: string, { budget, fields }: Thinking) =>
   (profile: string): KiroRequest => {
@@ -750,8 +735,6 @@ const kiroRequest =
         delete entry.assistantResponseMessage.toolUses;
       }
     }
-    // the instructions go at the head of the first message, which the steps
-    // above made the user's
     const first = entries[0]?.userInputMessage ?? current;
     const system = systemText(req, budget);
     if (system !== "") {
@@ -788,9 +771,6 @@ const kiroRequest =
     return out;
   };
 
-// ---- the reply: an AWS event stream → Messages ---------------------------------------
-
-// the size of each header value type that isn't a string or bytes
 const HEADER_SIZES = new Map([
   [0, 0],
   [1, 0],
@@ -842,8 +822,6 @@ function frameHeaders(headers: Uint8Array) {
   return out;
 }
 
-// ThinkParser splits a reply that opens with <thinking>…</thinking> into its
-// thinking and the text after, however the tags fall across pieces.
 const OPEN = "<thinking>";
 const CLOSE = "</thinking>";
 function partialSuffix(text: string, tag: string) {
@@ -865,13 +843,12 @@ interface Said {
 }
 
 class ThinkParser {
-  private state = 0; // 0: not yet known, 1: thinking, 2: text
+  private state: "unknown" | "thinking" | "text" = "unknown";
   private buf = "";
   private said = false;
   public feed(piece: string): Array<Said> {
     this.buf += piece;
     const out: Array<Said> = [];
-    // each step reads what it can, until one needs more of the reply
     let more = true;
     while (more) {
       more = this.step(out);
@@ -883,30 +860,29 @@ class ThinkParser {
       return [];
     }
     const ev: Said = {
-      kind: this.state === 1 ? "think" : "text",
+      kind: this.state === "thinking" ? "think" : "text",
       text: this.buf,
     };
     this.buf = "";
-    if (this.state === 0) {
-      this.state = 2;
+    if (this.state === "unknown") {
+      this.state = "text";
     }
     return [ev];
   }
-  // step reads the buffer in the current state, and says whether to read on
   private step(out: Array<Said>): boolean {
-    if (this.state === 0) {
+    if (this.state === "unknown") {
       const trimmed = Str.replace(/^[ \t\r\n]+/u, "")(this.buf);
       if (Str.startsWith(OPEN)(trimmed)) {
-        [this.buf, this.state] = [Str.slice(OPEN.length)(trimmed), 1];
+        [this.buf, this.state] = [Str.slice(OPEN.length)(trimmed), "thinking"];
         return true;
       }
       if (trimmed.length < OPEN.length && Str.startsWith(trimmed)(OPEN)) {
-        return false; // may yet be the tag
+        return false;
       }
-      this.state = 2;
+      this.state = "text";
       return true;
     }
-    if (this.state === 1) {
+    if (this.state === "thinking") {
       if (!this.said) {
         this.buf = Str.replace(/^[\r\n]+/u, "")(this.buf);
         if (this.buf === "") {
@@ -921,10 +897,9 @@ class ThinkParser {
           this.said = true;
         }
         const after = Str.slice(i + CLOSE.length)(this.buf);
-        [this.buf, this.state] = [Str.replace(/^[\r\n]+/u, "")(after), 2];
+        [this.buf, this.state] = [Str.replace(/^[\r\n]+/u, "")(after), "text"];
         return true;
       }
-      // hold back what may be the start of the closing tag
       const sure = this.buf.length - partialSuffix(this.buf, CLOSE);
       if (sure > 0) {
         out.push({ kind: "think", text: Str.slice(0, sure)(this.buf) });
@@ -943,13 +918,12 @@ class ThinkParser {
 export interface Usage {
   cacheRead: number;
   cacheWrite: number;
-  credits: number; // what the reply cost, from its meteringEvents
+  credits: number;
   input: number;
   output: number;
-  reported: boolean; // Kiro sent token counts
+  reported: boolean;
 }
 
-// KiroEvent is a piece of Kiro's reply, as reply turns it into Messages events.
 type KiroEvent =
   | Said
   | { kind: "sig" | "toolArgs"; text: string }
@@ -957,7 +931,6 @@ type KiroEvent =
   | ({ kind: "error" } & Failure)
   | { kind: "stop"; reason: string; usage: Usage };
 
-// what the payload of each event Kiro sends may hold
 const count = field(Schema.Finite);
 const Payload = Schema.Struct({
   content: Schema.optional(Schema.Unknown),
@@ -978,7 +951,7 @@ const Payload = Schema.Struct({
     })
   ),
   toolUseId: field(Schema.String),
-  usage: count, // a meteringEvent's credits
+  usage: count,
 });
 type Payload = typeof Payload.Type;
 const decodePayload = Schema.decodeUnknownOption(
@@ -1004,8 +977,6 @@ class ReplyDecoder {
   private tool = "";
   private tools = 0;
   private stop = "";
-  // Kiro sends no token counts today, only how full the context is
-  // (contextUsageEvent) and the credits spent (meteringEvent)
   private readonly usage: Usage = {
     cacheRead: 0,
     cacheWrite: 0,
@@ -1016,23 +987,21 @@ class ReplyDecoder {
   };
   private pct = 0;
   private said = 0;
-  private heard = false; // a message of the stream arrived
+  private heard = false;
   private failed: Failure | undefined = undefined;
   private ended = false;
-  private readonly window: number; // the model's context, to reckon the input from
-  private readonly budget: number | undefined; // the thinking budget the prompt set
+  private readonly window: number;
+  private readonly budget: number | undefined;
 
   public constructor(window: number, budget: number | undefined) {
     this.window = window;
     this.budget = budget;
   }
 
-  // done is whether the reply has failed, so no more of it need be read
   public get done() {
     return this.failed !== undefined;
   }
 
-  // push reads a piece of the body: the events of each message it completes.
   public push(chunk: Uint8Array): Array<KiroEvent> {
     const out: Array<KiroEvent> = [];
     const joined = new Uint8Array(this.buf.length + chunk.length);
@@ -1066,20 +1035,14 @@ class ReplyDecoder {
     return out;
   }
 
-  // broke is the body failing before its end
   public broke(message: string) {
     this.fail(brokeOff(message));
   }
 
-  // fail is the reply failing: the first failure is the one said
   public fail(failure: Failure) {
     this.failed ??= failure;
   }
 
-  // end is what is left once the body is read: the rest of the text, then
-  // why it stopped, or the failure. A body with no message at all is an
-  // empty reply. One with any, even a meteringEvent alone, is a reply, so
-  // what it cost is counted and it isn't sent (and charged for) again.
   public end(): Array<KiroEvent> {
     if (this.ended) {
       return [];
@@ -1096,7 +1059,6 @@ class ReplyDecoder {
       return out;
     }
     const { usage } = this;
-    // Kiro says how full the context is rather than how many tokens
     if (!isSet(usage.input) && this.pct > 0 && this.window > 0) {
       usage.input = Math.floor((this.pct / 100) * this.window);
     }
@@ -1187,7 +1149,7 @@ class ReplyDecoder {
   private toolUse(event: Payload, out: Array<KiroEvent>) {
     const id = event.toolUseId ?? "";
     if (id !== "" && id !== this.tool) {
-      out.push(...this.think.end()); // the text before a call is all said
+      out.push(...this.think.end());
       this.tool = id;
       this.tools += 1;
       out.push({
@@ -1225,7 +1187,6 @@ class ReplyDecoder {
     }
     const { usage } = this;
     usage.reported = true;
-    // an uncached count of 0 falls back to the whole input count
     const uncached = tokens.uncachedInputTokens ?? 0;
     usage.input += uncached === 0 ? (tokens.inputTokens ?? 0) : uncached;
     usage.output += tokens.outputTokens ?? 0;
@@ -1238,11 +1199,6 @@ class ReplyDecoder {
   }
 }
 
-// events is Kiro's reply body as events. However the body ends, the last
-// event says how: a stop, or an error. A body that sends nothing for
-// idleSeconds, before its first event or between two, ends in a stall.
-// how events reads a reply: the model's context, the thinking budget the
-// prompt set, and how long the body may send nothing
 interface Reading {
   budget: number | undefined;
   idleSeconds: number;
@@ -1271,9 +1227,6 @@ const events = (
     );
   });
 
-// anthropicUsage is the usage in Messages' words. Without counts from Kiro
-// the input is reckoned from how full the context is, and the cache fields,
-// unknown, are left out.
 const anthropicUsage = (usage: Usage) =>
   usage.reported
     ? {
@@ -1290,14 +1243,11 @@ interface SseData {
   readonly [field: string]: Schema.Json | SseData | undefined;
 }
 
-// MessagesEncoder writes Kiro's events as Anthropic's SSE events. names
-// gives back the caller's name for a tool Kiro was sent under another
-// (toolNames).
 class MessagesEncoder {
   private readonly id = `msg_${randomBytes(12).toString("hex")}`;
   private readonly enc = new TextEncoder();
   private index = -1;
-  private open = ""; // the kind of block open
+  private open = "";
   private started = false;
   private readonly model: string;
   private readonly names: Map<string, string>;
@@ -1415,10 +1365,6 @@ class MessagesEncoder {
 const isLast = (event: KiroEvent) =>
   event.kind === "error" || event.kind === "stop";
 
-// reply answers the Messages request from Kiro's events, as a stream of
-// Messages events. finished is told the usage of a reply that ends well.
-// what reply answers with: the model the caller asked for, and its names
-// for the tools Kiro was sent under others
 interface Answering {
   model: string;
   names: Map<string, string>;
@@ -1429,16 +1375,8 @@ const reply = Effect.fnUntraced(function* (
   { model, names }: Answering,
   finished: (usage: Usage) => Effect.Effect<void>
 ) {
-  // the first event is read before answering: an error before any of the
-  // answer is a status, so OpenCode can retry it or say why. The rest of
-  // the reply lives in this scope until the answer's body is read or let go.
-  // Stream.peel (effect 4.0.1) drops what is left of the chunk its sink
-  // ends in, so the events go one to a chunk.
   const scope = yield* Scope.make();
-  const [head, rest] = yield* Stream.peel(
-    Stream.rechunk(kiro, 1),
-    Sink.head<KiroEvent>()
-  ).pipe(
+  const [head, rest] = yield* Stream.peel(kiro, Sink.head<KiroEvent>()).pipe(
     Scope.provide(scope),
     Effect.onError(() => Scope.close(scope, Exit.void))
   );
@@ -1467,15 +1405,6 @@ const reply = Effect.fnUntraced(function* (
   });
 });
 
-// ---- a turn ------------------------------------------------------------------------------
-
-// Turn is one Messages request, opened: what Kiro is sent for it, and how
-// Kiro's answer is turned back into Messages. Each request is a new
-// conversation, with a new id. answer reads the first event before it
-// answers: a failure before any of the reply is an error response with its
-// status, and one after is the SSE stream's last event, an error. finished
-// is told the usage of a reply that ends well. A body that sends nothing
-// for idleSeconds, before its first event or between two, ends in a stall.
 export interface Turn {
   readonly answer: (
     body: Stream.Stream<Uint8Array, unknown>,
@@ -1485,8 +1414,6 @@ export interface Turn {
   readonly request: (profile: string) => KiroRequest;
 }
 
-// open opens a turn of req, on the model of models it names. A model not
-// among them is sent as named, and thinks as its id says (see thinks).
 export function open(
   req: MessagesRequest,
   models: ReadonlyArray<KiroModel>

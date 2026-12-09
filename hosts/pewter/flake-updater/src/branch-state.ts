@@ -5,10 +5,6 @@ import type { Issue } from "./github.ts";
 import { changedInputs, entryFingerprint, sameRevision } from "./lock.ts";
 import type { FlakeLock, InputChange } from "./lock.ts";
 
-/**
- * Flake fixer commits carry git trailers so later runs can tell, from the
- * branch alone, which commits need review and which inputs were held back.
- */
 export interface FixerTrailers {
   readonly reverted: ReadonlyArray<string>;
   readonly reviewRequired: boolean;
@@ -99,19 +95,12 @@ const heldBackPattern = /^flake-update: (?<input>\S+) held back$/u;
 
 const markerPattern = /<!-- flake-update main-entry=(?<entry>\S+) -->/u;
 
-/**
- * Records main's lock entry for `input` when it was held back. The issue
- * stays open until main's entry changes.
- */
 export const heldBackMarker = (main: FlakeLock, input: string): string =>
   `<!-- flake-update main-entry=${entryFingerprint(main, input)} -->`;
 
-/** What one run reads to derive the branch's state. */
 export interface Branch {
-  /** Non-merge commits on the branch that main does not have, oldest first. */
   readonly commits: ReadonlyArray<BranchCommit>;
   readonly head: FlakeLock;
-  /** Open issues labelled `automated`. */
   readonly issues: ReadonlyArray<Issue>;
   readonly main: FlakeLock;
 }
@@ -119,11 +108,9 @@ export interface Branch {
 export interface HeldBack {
   readonly input: string;
   readonly issue: Option.Option<string>;
-  /** Subject of the Flake fixer commit that reverted it. */
   readonly reason: string;
 }
 
-/** A held-back issue whose input main has moved past since it was filed. */
 export interface LandedIssue {
   readonly input: string;
   readonly issue: Issue;
@@ -133,7 +120,6 @@ export interface BranchState {
   readonly fixerCommits: ReadonlyArray<FixerCommitMessage>;
   readonly heldBack: ReadonlyArray<HeldBack>;
   readonly landed: ReadonlyArray<LandedIssue>;
-  /** Some Flake fixer commit needs human review, so auto-merge is off. */
   readonly needsReview: boolean;
   readonly updated: ReadonlyArray<InputChange>;
 }
@@ -149,16 +135,12 @@ const landedIssue = (main: FlakeLock, issue: Issue) => {
     : [{ input, issue }];
 };
 
-/** Held-back issues whose input main has moved past since they were filed. */
 export const landedIssues = (
   main: FlakeLock,
   issues: ReadonlyArray<Issue>
 ): ReadonlyArray<LandedIssue> =>
   Arr.flatMap(issues, (issue) => landedIssue(main, issue));
 
-// An input reverted in an earlier round stays held back only while the
-// branch still has main's whole lock entry for it; `nix flake update`
-// retries it every run.
 const heldBackInputs = (
   branch: Branch,
   fixerCommits: ReadonlyArray<FixerCommitMessage>

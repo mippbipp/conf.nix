@@ -1,7 +1,3 @@
-// The Kiro account: the sign-in kiro-cli or the Kiro IDE keeps, refreshed
-// here when it is about to run out and written back for its owner, and
-// Kiro's management API, called with it.
-
 import { Database } from "bun:sqlite";
 import { execFile } from "node:child_process";
 import {
@@ -43,7 +39,6 @@ const oidc = (region: string) => `https://oidc.${region}.amazonaws.com`;
 const management = (region: string) => `https://management.${region}.kiro.dev`;
 const refreshURL = (region: string) =>
   `https://prod.${region}.auth.desktop.kiro.dev/refreshToken`;
-// how the Kiro IDE names itself when it refreshes a Google or GitHub sign-in
 const DESKTOP_UA = "Kiro-Desktop/0.2.13 (darwin; arm64)";
 // A Builder ID sign-in has no profile of its own, and Kiro won't list one
 // for it: List-Available-Profiles answers 403, "AWS Builder ID is not
@@ -57,29 +52,24 @@ const isBuilderID = (provider: string | null | undefined) =>
 
 const { delimiter, join } = nodePath;
 
-// filled is a string kiro-cli, the IDE or Kiro gave, unless it is missing or empty
 const filled = (text: string | null | undefined) =>
   text === undefined || text === null || text === "" ? undefined : text;
 
 const env = (name: string) => process.env[name] ?? "";
 const home = () => filled(env("HOME")) ?? homedir();
 
-// a failure of Node or SQLite, which every caller lets go
 const unknownError = (cause: unknown) => new Cause.UnknownError(cause);
-
-// ---- where kiro-cli and the Kiro IDE keep their sign-in -------------------------
 
 type Method = "social" | "idc" | "external-idp";
 
-// Cred is a sign-in as read from kiro-cli or the IDE.
 interface Cred {
   access: string;
   builderID?: boolean;
   clientId?: string;
   clientSecret?: string;
-  dbKey?: string; // kiro-cli's auth_kv key
-  expires: number; // epoch ms, 0 when unknown
-  idePath?: string; // the IDE's token file
+  dbKey?: string;
+  expires: number;
+  idePath?: string;
   method: Method;
   profile: string;
   refresh: string;
@@ -87,7 +77,6 @@ interface Cred {
   tokenURL?: string;
 }
 
-// what kiro-cli keeps under kirocli:<kind>:token
 const CliToken = Schema.Struct({
   access_token: field(Schema.String),
   client_id: field(Schema.String),
@@ -105,7 +94,6 @@ const CliRegistration = Schema.Struct({
 });
 const CliProfile = Schema.Struct({ arn: field(Schema.String) });
 
-// what the IDE keeps in ~/.aws/sso/cache/kiro-auth-token.json
 const IdeToken = Schema.Struct({
   accessToken: field(Schema.String),
   authMethod: field(Schema.String),
@@ -121,7 +109,6 @@ const IdeRegistration = Schema.Struct({
   clientSecret: field(Schema.String),
 });
 
-// a JSON object as it is, for writing a token back with every field it had
 const JsonObject = Schema.Record(Schema.String, Schema.Json);
 
 const decodeCliToken = Schema.decodeUnknownOption(
@@ -142,7 +129,6 @@ const decodeIdeRegistration = Schema.decodeUnknownOption(
 const decodeJsonObject = Schema.decodeUnknownOption(
   Schema.fromJsonString(JsonObject)
 );
-// the IDE's token file is written as the IDE writes it, indented by two
 const encodeIdeFile = Schema.encodeEffect(
   Schema.fromJsonString(JsonObject, { space: 2 })
 );
@@ -173,7 +159,6 @@ function cliDB() {
 }
 const ideDir = () => join(home(), ".aws", "sso", "cache");
 
-// kiroExecutable finds kiro-cli, which refreshes its own sign-in.
 const kiroExecutable = Effect.fnUntraced(function* () {
   for (const dir of Str.split(env("PATH"), delimiter)) {
     const path = join(
@@ -210,7 +195,6 @@ const time = (date: string | null | undefined) =>
       })
     : 0;
 
-// withDB opens kiro-cli's database for use, and closes it after.
 const withDB = <A>(
   path: string,
   options: { readonly: true } | { readwrite: true },
@@ -252,8 +236,6 @@ interface CliRows {
   }>;
 }
 
-// cliCred is kiro-cli's sign-in from the rows it keeps: Google or GitHub,
-// AWS (Builder ID, IAM Identity Center), or a company's own identity provider.
 function cliCred(rows: CliRows): Cred | null {
   for (const { key, kind, text } of rows.tokens) {
     const token = parsed(decodeCliToken, text);
@@ -274,7 +256,6 @@ function cliCred(rows: CliRows): Cred | null {
       };
       if (kind === "odic") {
         cred.method = "idc";
-        // kiro-cli tells Builder ID apart by its start URL, or by having none
         cred.builderID =
           filled(token.start_url) === undefined ||
           token.start_url === BUILDER_ID_START;
@@ -301,7 +282,6 @@ function cliCred(rows: CliRows): Cred | null {
   return null;
 }
 
-// readCLI reads kiro-cli's sign-in; null when there is none it can read.
 const readCLI = Effect.fnUntraced(
   function* () {
     const path = cliDB();
@@ -337,7 +317,6 @@ const readJson = <A>(
     try: () => readFile(path, "utf8"),
   }).pipe(Effect.flatMap((text) => Effect.fromOption(decode(text))));
 
-// readIDE reads the Kiro IDE's sign-in; null when there is none it can read.
 const readIDE = Effect.fnUntraced(
   function* () {
     const path = join(ideDir(), "kiro-auth-token.json");
@@ -381,12 +360,6 @@ const readIDE = Effect.fnUntraced(
   Effect.orElseSucceed(() => null)
 );
 
-// saveBack writes a refreshed token back where it was read from, so kiro-cli
-// or the IDE carries on with it (a refresh may replace the refresh token).
-// from is the access token stored when the refresh began. If another is
-// stored now, the user signed in again or the owner refreshed it during the
-// refresh, and that newer sign-in is kept. A save that fails is let go: the
-// token still works until it runs out.
 const saveBack = Effect.fnUntraced(
   function* (cred: Cred, from: string) {
     const expires = DateTime.formatIso(DateTime.makeUnsafe(cred.expires));
@@ -432,8 +405,6 @@ const saveBack = Effect.fnUntraced(
         catch: unknownError,
         try: () => writeFile(tmp, text, { mode: 0o600 }),
       });
-      // The IDE takes no lock on its file, so this checks just before the
-      // rename. An IDE write between the check and the rename is still lost.
       const now = yield* readJson(path, decodeJsonObject).pipe(Effect.option);
       const newer = Option.isNone(now) || now.value.accessToken !== from;
       yield* Effect.tryPromise({
@@ -445,17 +416,14 @@ const saveBack = Effect.fnUntraced(
   (effect) => Effect.ignore(effect)
 );
 
-// ---- tokens --------------------------------------------------------------------
-
 const NOT_SIGNED_IN =
   "Kiro isn't signed in. Run `kiro-cli login`, then try again.";
 const EXPIRED =
   "Kiro's sign-in has expired. Run `kiro-cli login`, then try again.";
-const EARLY_MS = 2 * 60 * 1000; // a token this close to its end is refreshed before a request
+const EARLY_MS = 2 * 60 * 1000;
 const fresh = (cred: Cred, now: number) =>
   !isSet(cred.expires) || cred.expires - now > EARLY_MS;
 
-// the fields the three token endpoints answer with, in their two spellings
 const TokenAnswer = Schema.Struct({
   access_token: field(Schema.String),
   accessToken: field(Schema.String),
@@ -471,8 +439,6 @@ const refreshFailed = (error: { message: string }) =>
     message: `Couldn't refresh Kiro's sign-in: ${error.message}`,
   });
 
-// tokenPost asks a token endpoint for a new token. The 30 second deadline
-// covers reading the answer too.
 const tokenPost = Effect.fnUntraced(
   function* (request: HttpClientRequest.HttpClientRequest) {
     const res = yield* send(HttpClientRequest.acceptJson(request)).pipe(
@@ -499,8 +465,6 @@ const tokenPost = Effect.fnUntraced(
     )
 );
 
-// kiroCli runs kiro-cli and waits for it to end, however it ends. It runs
-// in the home directory, so nothing it might write lands in a project.
 const kiroCli = (bin: string, args: Array<string>) =>
   Effect.callback<undefined>((resume) => {
     const child = execFile(bin, args, { cwd: home(), timeout: 20_000 }, () =>
@@ -511,7 +475,6 @@ const kiroCli = (bin: string, args: Array<string>) =>
     });
   });
 
-// what a token endpoint answered, in one spelling
 interface TokenOut {
   access?: string | null;
   expiresIn?: number | null;
@@ -519,8 +482,6 @@ interface TokenOut {
   refresh?: string | null;
 }
 
-// askToken asks the sign-in's token endpoint for a new token, the way its
-// owner would; undefined when it has none to ask
 const askToken = Effect.fnUntraced(function* (
   cred: Cred,
   refreshToken: string
@@ -580,9 +541,6 @@ const askToken = Effect.fnUntraced(function* (
   };
 });
 
-// refresh refreshes a sign-in's token the way its owner would, kiro-cli's
-// by kiro-cli first. byKiroCli says kiro-cli did it. Its sign-in is then
-// whatever kiro-cli keeps, which may be another account signed into meanwhile.
 const refresh = Effect.fnUntraced(function* (
   cred: Cred
 ): Effect.fn.Return<
@@ -633,7 +591,6 @@ const refresh = Effect.fnUntraced(function* (
   return { byKiroCli: false, cred: refreshed };
 });
 
-// Auth is what a call to Kiro is made with.
 export interface Auth {
   profile: string;
   region: string;
@@ -641,7 +598,6 @@ export interface Auth {
   tokenType: string;
 }
 
-// authHeaders are the headers that sign a call to Kiro.
 export function authHeaders(auth: Pick<Auth, "token" | "tokenType">) {
   const Authorization = `Bearer ${auth.token}`;
   return auth.tokenType === ""
@@ -651,8 +607,6 @@ export function authHeaders(auth: Pick<Auth, "token" | "tokenType">) {
 const tokenType = (cred: Cred) =>
   cred.method === "external-idp" ? "EXTERNAL_IDP" : "";
 
-// regionOf is where the account's API is: the region its profile is in,
-// else the nearer of Kiro's two to where it signed in.
 function regionOf(profile: string, signedIn: string) {
   const parts = Str.split(profile, ":");
   const region = filled(parts[3]);
@@ -662,22 +616,16 @@ function regionOf(profile: string, signedIn: string) {
   return Str.startsWith("eu-")(signedIn) ? "eu-central-1" : "us-east-1";
 }
 
-// what a management API call sends: a query, which makes it a GET, or a
-// JSON body, which makes it a POST
 type ManagementInput =
   | { query: Record<string, string> }
   | { body: Schema.JsonObject };
 
-// a management API call: the method, what it sends, and decode, which
-// reads the answer
 interface ManagementCall<A> {
   decode: (json: Schema.Json) => Effect.Effect<A, Schema.SchemaError>;
   input: ManagementInput;
   method: string;
 }
 
-// managementCall calls Kiro's management API in auth's region. The 20
-// second deadline covers reading the answer too.
 const managementCall = Effect.fnUntraced(
   function* <A>(
     auth: Pick<Auth, "token" | "tokenType" | "region">,
@@ -736,8 +684,6 @@ const decodeProfiles = Schema.decodeUnknownEffect(
   Schema.Struct({ profiles: field(Profiles) })
 );
 
-// profileOf finds the profile for a sign-in that names none: Builder ID's,
-// or the first Kiro lists in either of its regions.
 const profileOf = Effect.fnUntraced(function* (
   cred: Cred
 ): Effect.fn.Return<string, KiroApiError, HttpClient.HttpClient> {
@@ -762,7 +708,6 @@ const profileOf = Effect.fnUntraced(function* (
         }
       }
     } else if (
-      // a Builder ID sign-in the token didn't say was one
       cred.method === "idc" &&
       out.failure.status === 403 &&
       Str.includes("Builder ID")(out.failure.body)
@@ -781,12 +726,8 @@ const profileOf = Effect.fnUntraced(function* (
   );
 });
 
-// ---- usage -----------------------------------------------------------------------
-
-// Get-Usage-Limits is the account's usage this month, as kiro-cli's /usage
-// shows it. Its userInfo (email, user id) is never read.
 const amount = field(Schema.Finite);
-const when = field(Schema.Union([Schema.Finite, Schema.String])); // epoch seconds, or a date
+const when = field(Schema.Union([Schema.Finite, Schema.String]));
 const FreeTrialInfo = Schema.Struct({
   currentUsage: amount,
   currentUsageWithPrecision: amount,
@@ -831,7 +772,6 @@ const decodeUsageLimits = Schema.decodeUnknownEffect(
 
 const millis = (date: number | string | null | undefined) =>
   Predicate.isNumber(date) ? (date > 1e12 ? date : date * 1000) : time(date);
-// "KIRO PRO" is Kiro Pro
 const planName = (title: string | null | undefined) =>
   // oxlint-disable-next-line effecttsgo/prefer-effect-string -- effect/String.replaceAll takes no replacer function
   Str.toLowerCase(filled(title) ?? "Kiro").replaceAll(/\b\p{L}/gu, (letter) =>
@@ -841,7 +781,6 @@ const planName = (title: string | null | undefined) =>
 type UsageLimits = Effect.Success<ReturnType<typeof decodeUsageLimits>>;
 type Breakdown = typeof Breakdown.Type;
 
-// trialOf is a breakdown's free trial, while it is active
 function trialOf(breakdown: Breakdown) {
   const trial = breakdown.freeTrialInfo;
   return trial?.freeTrialStatus === "ACTIVE" ? activeTrial(trial) : undefined;
@@ -859,8 +798,6 @@ function activeTrial(trial: typeof FreeTrialInfo.Type) {
   return out;
 }
 
-// overageOf is a breakdown's overage, when overages are on (enabled) or it
-// has some
 function overageOf(breakdown: Breakdown, enabled: boolean) {
   const over =
     breakdown.currentOveragesWithPrecision ?? breakdown.currentOverages ?? 0;
@@ -878,8 +815,6 @@ function overageOf(breakdown: Breakdown, enabled: boolean) {
     : undefined;
 }
 
-// allowanceOf is a breakdown as the sidebar shows it, or undefined for one
-// with no limit. enabled is whether the account has overages turned on.
 function allowanceOf(
   breakdown: Breakdown,
   enabled: boolean
@@ -929,7 +864,6 @@ function accountUsage(limits: UsageLimits, checkedAt: number): AccountUsage {
   };
 }
 
-// readUsage reads the account's usage from Kiro
 const readUsage = Effect.fnUntraced(function* (auth: Auth) {
   const limits = yield* managementCall(auth, {
     decode: decodeUsageLimits,
@@ -946,10 +880,6 @@ const readUsage = Effect.fnUntraced(function* (auth: Auth) {
   return accountUsage(limits, checkedAt);
 });
 
-// ---- models ----------------------------------------------------------------------
-
-// a page of List-Available-Models; each model is read on its own, so one
-// Kiro lists in a shape this doesn't know leaves the rest
 const UnknownModels = Schema.Array(Schema.Unknown);
 const DefaultModel = Schema.Struct({ modelId: field(Schema.String) });
 const decodeModelsPage = Schema.decodeUnknownEffect(
@@ -960,11 +890,9 @@ const decodeModelsPage = Schema.decodeUnknownEffect(
   })
 );
 
-// listModels is List-Available-Models, every page of it, the default first.
 const listModels = Effect.fnUntraced(function* (auth: Auth) {
   const list: Array<KiroModel> = [];
   let defaultModel = Option.none<string>();
-  // the next page's token, "" for none
   let next = "";
   for (let i = 0; i < 20; i += 1) {
     const first = { origin: "KIRO_CLI", profileArn: auth.profile };
@@ -1007,25 +935,15 @@ const listModels = Effect.fnUntraced(function* (auth: Auth) {
   return list;
 });
 
-// ---- the account ---------------------------------------------------------------
-
 type AccountError = SignInError | RefreshError | KiroApiError;
 
-// KiroAccount hands out the credentials to call Kiro with, read fresh from
-// kiro-cli (or the IDE) each time and refreshed when near their end or
-// turned down. One refresh runs at a time, since a refresh may replace the
-// refresh token. It also asks Kiro's management API about the account,
-// with those credentials.
 export class KiroAccount extends Context.Service<
   KiroAccount,
   {
-    // rejected is a token Kiro turned down: refreshed, unless its owner has already
     readonly credentials: (
       rejected?: string
     ) => Effect.Effect<Auth, AccountError>;
-    // the models Kiro lists for the account, its default first (List-Available-Models)
     readonly models: Effect.Effect<ReadonlyArray<KiroModel>, AccountError>;
-    // the account's usage this month (Get-Usage-Limits)
     readonly usage: Effect.Effect<AccountUsage, AccountError>;
   }
 >()("opencode-kiro/account/KiroAccount") {
@@ -1034,17 +952,7 @@ export class KiroAccount extends Context.Service<
     Effect.gen(function* () {
       const http = yield* HttpClient.HttpClient;
       const lock = yield* Semaphore.make(1);
-      // what refreshing each access token gave, so a refresh whose save
-      // didn't take isn't repeated with the refresh token it already spent
       const refreshedFrom = new Map<string, Cred>();
-      // The profile Kiro listed for the sign-in at each location, with that
-      // sign-in's refresh token. The access token changes every hour, so the
-      // refresh token tells one account from another signed in at the same
-      // place. A refresh of ours that replaces it carries the profile over.
-      // One by kiro-cli doesn't: what it keeps after may be another account
-      // signed into meanwhile, so it is matched by its own refresh token.
-      // If kiro-cli replaced that for the same account, its profile is
-      // listed once more.
       const profiles = new Map<
         string | undefined,
         { profile: string; refresh: string }
@@ -1063,7 +971,6 @@ export class KiroAccount extends Context.Service<
             }
             cred = newer;
           }
-          // the refresh token a profile kept for this sign-in was listed under
           let listedUnder = cred.refresh;
           const now = yield* Clock.currentTimeMillis;
           if (!fresh(cred, now) || cred.access === rejected) {

@@ -78,9 +78,7 @@ const describeRef = (
     ([name, child]) => [name, describeRef(lock, child)]
   );
 
-  // Plain strings, numbers and booleans cannot make stringify throw, and the
-  // exact output feeds entryFingerprint, which must stay stable.
-  // oxlint-disable-next-line effecttsgo/global-json -- see above
+  // oxlint-disable-next-line effecttsgo/global-json -- plain strings, numbers and booleans cannot make stringify throw
   return JSON.stringify([
     sortedAttrs(node.locked),
     sortedAttrs(node.original),
@@ -92,9 +90,6 @@ const describeRef = (
 
 const rootInputs = (lock: FlakeLock) => lock.nodes[lock.root]?.inputs ?? {};
 
-// An input's locked node plus everything it pulls in, independent of the node
-// keys flake.lock happened to assign. Two inputs are at the same revision when
-// these strings are equal.
 const identity = (lock: FlakeLock, name: string): string =>
   describeRef(lock, rootInputs(lock)[name]);
 
@@ -113,7 +108,6 @@ const lockedAttr = (lock: FlakeLock, name: string, attr: string) => {
   return Predicate.isString(value) ? Option.some(value) : Option.none<string>();
 };
 
-/** Short revision of a root input, for PR bodies and issues. */
 export const shortRev = (lock: FlakeLock, name: string): string => {
   if (!Rec.has(rootInputs(lock), name)) {
     return "absent";
@@ -134,7 +128,6 @@ export interface InputChange {
   readonly to: string;
 }
 
-/** Whether a root input is at the same revision in both lock files. */
 export const sameRevision = (
   a: FlakeLock,
   b: FlakeLock,
@@ -145,8 +138,6 @@ const fnvOffset = 2_166_136_261;
 
 const fnvPrime = 16_777_619;
 
-// 32-bit FNV-1a, written out so held-back markers already in issue bodies
-// keep matching across dependency upgrades.
 /* oxlint-disable eslint/no-bitwise -- FNV-1a is defined in terms of XOR and unsigned shift */
 const fnv1a = (text: string): number => {
   let hash = fnvOffset;
@@ -161,14 +152,9 @@ const fnv1a = (text: string): number => {
 };
 /* oxlint-enable eslint/no-bitwise */
 
-/**
- * A short digest of a root input's whole lock entry, stable across runs.
- * Equal entries give equal digests, including for inputs without a narHash.
- */
 export const entryFingerprint = (lock: FlakeLock, name: string): string =>
   fnv1a(identity(lock, name)).toString(16);
 
-/** Root inputs whose locked state differs between two lock files. */
 export const changedInputs = (
   base: FlakeLock,
   head: FlakeLock
@@ -188,17 +174,10 @@ export const changedInputs = (
 };
 
 export interface LockChange {
-  /** Every input is either untouched or back at main's revision. */
   readonly onlyReverts: boolean;
-  /** Inputs now at main's revision that were not before. */
   readonly reverted: ReadonlyArray<string>;
 }
 
-/**
- * Classifies a new flake.lock against the lock it replaced and main's lock.
- * A lock-only commit keeps auto-merge only when it does nothing but put inputs
- * back to the revisions main already runs.
- */
 export const classifyLockChange = (
   main: FlakeLock,
   before: FlakeLock,
@@ -237,9 +216,7 @@ const freshKey = (nodes: Map<string, LockNode>, wanted: string) => {
   return key;
 };
 
-// Copies main's node and its own transitive nodes into `nodes`, renaming
-// children whose keys are already taken. `follows` paths name root inputs,
-// not node keys, so they carry over unchanged.
+// `follows` paths name root inputs, not node keys, so they carry over unchanged.
 const copyChildren = (
   main: FlakeLock,
   node: LockNode,
@@ -261,7 +238,6 @@ const copyChildren = (
     }
 
     const key = freshKey(nodes, ref);
-    // Claim the key before recursing so a grandchild cannot take it.
     nodes.set(key, child);
     nodes.set(key, copyChildren(main, child, nodes));
 
@@ -292,11 +268,6 @@ const reachable = (nodes: Map<string, LockNode>, root: string) => {
   return seen;
 };
 
-/**
- * Puts the named root inputs back at main's revisions and leaves every other
- * node exactly as `branch` has it. This is the only way the Flake fixer's
- * requested reverts reach flake.lock.
- */
 export const revertInputs = (
   branch: FlakeLock,
   main: FlakeLock,
@@ -319,8 +290,6 @@ export const revertInputs = (
       : [];
   });
 
-  // Drop the branch's versions first so their now-unused children free up
-  // their keys before main's children are copied in.
   for (const { target } of swaps) {
     nodes.delete(target);
   }
@@ -333,8 +302,6 @@ export const revertInputs = (
     }
   }
 
-  // Every swap target keeps its key, so reserve them all before copying
-  // children into the freed keys.
   for (const { sourceNode, target } of swaps) {
     nodes.set(target, sourceNode);
   }
@@ -365,10 +332,8 @@ const formatNode = (node: LockNode) => ({
   parent: node.parent,
 });
 
-/** Serializes a lock the way Nix writes flake.lock: sorted keys, 2 spaces. */
 export const formatLock = (lock: FlakeLock): string =>
-  // A decoded FlakeLock is plain JSON data, so stringify cannot throw.
-  // oxlint-disable-next-line effecttsgo/global-json -- see above
+  // oxlint-disable-next-line effecttsgo/global-json -- a decoded FlakeLock is plain JSON data, so stringify cannot throw
   `${JSON.stringify(
     {
       nodes: Rec.map(sortRecord(lock.nodes), formatNode),

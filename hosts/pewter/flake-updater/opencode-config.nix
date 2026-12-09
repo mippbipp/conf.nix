@@ -1,7 +1,3 @@
-# opencode config for the Flake fixer's server, rendered to a read-only store
-# path. Session rules from the Updater decide what the agent may do; the
-# policies here are the hard floor that no session, project file or saved
-# approval can lift.
 { model }:
 let
   provider = builtins.head (builtins.split "/" model);
@@ -30,8 +26,6 @@ in
     ];
   };
   policies = [
-    # Only the pinned model's provider is usable, so a dead free model fails
-    # loudly instead of falling back to a paid one.
     {
       action = "provider.use";
       resource = "*";
@@ -75,7 +69,6 @@ in
     "shell:nix-shell *"
     "read:secrets/*"
   ]
-  # blocked-paths.json, matched like isBlocked in src/scope.ts.
   ++ map (prefix: deny "edit:${prefix}*") blocked.prefixes
   ++ map (file: deny "edit:${file}") blocked.files
   ++ map (substring: deny "edit:*${substring}*") blocked.substrings;

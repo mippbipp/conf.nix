@@ -15,10 +15,8 @@ pkgs.writeShellApplication {
     pkgs.findutils
   ];
 
-  # Workspace picker: fuzzy-search dirs, then focus or create a herdr workspace.
   text = ''
     search_dirs=(
-    # path:depth
       "/home/${username}/Projects:2"
       "/home/${username}/work:3"
       "/home/${username}:2"
@@ -30,14 +28,12 @@ pkgs.writeShellApplication {
       depth="''${dir##*:}"
       while IFS= read -r d; do
         repos+=("$(dirname "$d")")
-      # find dirs by name, excluding dotfiles not containing .git and current dir
       done < <(find "$path" -maxdepth "$depth" \( -name '.*' -not -name .git -not -name . \) -prune 2>/dev/null)
     done
 
     target=$(printf '%s\n' "''${repos[@]}" | sort -u | fzf --prompt="workspace: ")
     [[ -n "$target" ]] || exit 0
 
-    # Canonicalize for stable lookup (handles symlinks, ./, trailing slash).
     if command -v realpath >/dev/null 2>&1; then
       target=$(realpath -m "$target" 2>/dev/null || echo "$target")
     elif command -v readlink >/dev/null 2>&1; then
@@ -63,13 +59,11 @@ pkgs.writeShellApplication {
     if [[ ! -f "$map_file" ]]; then
       echo "{}" > "$map_file"
     fi
-    # Ensure valid JSON, reset if corrupted
     if ! jq empty "$map_file" >/dev/null 2>&1; then
       echo "{}" > "$map_file"
     fi
 
     ws_id=""
-    # 1) Stable mapping file (survives cd and restarts)
     if [[ -f "$map_file" ]]; then
       ws_id=$(jq -r --arg cwd "$target" '.[$cwd] // empty' "$map_file" 2>/dev/null || true)
       if [[ -n "$ws_id" ]]; then
@@ -85,15 +79,10 @@ pkgs.writeShellApplication {
       fi
     fi
 
-    # 2) Fallback: session.json identity_cwd (best-effort for workspaces created
-    #    before the mapping file existed; herdr updates identity_cwd on cd, so
-    #    this may be stale but still useful as a second chance).
     if [[ -z "$ws_id" ]]; then
       session_file="''${XDG_CONFIG_HOME:-$HOME/.config}/herdr/session.json"
       if [[ -f "$session_file" ]] && jq empty "$session_file" >/dev/null 2>&1; then
-        # Direct match
         ws_id=$(jq -r --arg cwd "$target" '.workspaces[] | select(.identity_cwd == $cwd) | .id // empty' "$session_file" 2>/dev/null | head -n1 || true)
-        # Canonicalized fallback: compare realpath of stored identity_cwd
         if [[ -z "$ws_id" ]] && command -v realpath >/dev/null 2>&1; then
           while IFS= read -r ws_json; do
             ws_cwd=$(echo "$ws_json" | jq -r '.identity_cwd // empty')
@@ -115,7 +104,6 @@ pkgs.writeShellApplication {
       fi
     fi
 
-    # 3) Fallback: live pane cwd (covers unsaved workspaces and immediate creation)
     if [[ -z "$ws_id" ]]; then
       ws_id=$(herdr pane list 2>/dev/null | jq -r --arg cwd "$target" '.. | objects | select(.cwd == $cwd) | .workspace_id // empty' | head -n1 || true)
       if [[ -z "$ws_id" ]] && command -v realpath >/dev/null 2>&1; then
@@ -171,7 +159,6 @@ pkgs.writeShellApplication {
       fi
     fi
 
-    # From a base terminal, land inside herdr.
     if [[ -z "''${HERDR_ENV:-}" ]]; then
       exec herdr
     fi

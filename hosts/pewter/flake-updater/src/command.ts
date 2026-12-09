@@ -25,7 +25,6 @@ export class CommandError extends Schema.TaggedError<
 
 export interface CommandOptions {
   readonly cwd?: string | undefined;
-  /** Merged over the Updater's own environment. */
   readonly env?: Readonly<Record<string, string>> | undefined;
 }
 
@@ -42,17 +41,14 @@ const collect = (
 const describe = (command: string, args: ReadonlyArray<string>) =>
   Arr.join([command, ...args], " ");
 
-/** Child processes for the live layers. */
 export class Shell extends Context.Service<
   Shell,
   {
-    /** Runs a command to completion, whatever its exit code. */
     readonly exec: (
       command: string,
       args: ReadonlyArray<string>,
       options?: CommandOptions
     ) => Effect.Effect<CommandOutput, CommandError>;
-    /** Runs a command and fails unless it exits 0; returns stdout. */
     readonly run: (
       command: string,
       args: ReadonlyArray<string>,

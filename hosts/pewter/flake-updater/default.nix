@@ -1,5 +1,3 @@
-# The Updater (and, when enabled, the Flake fixer) on pewter. See
-# docs/adr/0009-flake-update-pipeline.md for the pipeline and runbook.
 {
   config,
   globals,
@@ -20,11 +18,8 @@ let
   fixerDir = "/var/lib/flake-fixer";
   workDir = "${fixerDir}/work";
   contextDir = "${fixerDir}/context";
-  # Dry runs get their own copies so they never clear a live run's workspace.
   dryWorkDir = "${fixerDir}/dry-work";
   dryContextDir = "${fixerDir}/dry-context";
-  # Lives in the Updater's 0700 state directory: the Updater reads it, the
-  # fixer's server gets it as a systemd credential, the agent never sees it.
   passwordFile = "${stateDir}/fixer-password";
   fixerPort = 4097;
 
@@ -72,7 +67,6 @@ in
 
   config = lib.mkMerge [
     {
-      # The fixer only runs inside an Updater run; alone it is an idle server.
       assertions = [
         {
           assertion = cfg.agent.enable -> cfg.enable;
@@ -92,11 +86,7 @@ in
             User = username;
             StateDirectory = "flake-updater";
             StateDirectoryMode = "0700";
-            # Workspace files the Updater writes stay group-writable for the
-            # Flake fixer.
             UMask = "0002";
-            # Hard stop so a hung run cannot block next Monday's timer; the
-            # Updater reports on its own at 11.5 hours.
             TimeoutStartSec = "12h";
             ExecStart = lib.escapeShellArgs (
               [
@@ -126,7 +116,6 @@ in
           group = "flake-fixer";
           home = fixerDir;
         };
-        # The Updater copies the branch into the workspace and reads it back.
         groups.flake-fixer.members = [ username ];
       };
 
@@ -166,7 +155,6 @@ in
             "flake-fixer-password.service"
           ];
           wants = [ "network-online.target" ];
-          # What the agent's shell rules allow, plus the revert helper.
           path = [
             updater
             config.nix.package
@@ -182,8 +170,6 @@ in
             # systemd sets SHELL from the user's passwd entry, which is nologin,
             # and opencode runs every shell tool call through it.
             SHELL = lib.getExe pkgs.bash;
-            # Read-only config: the agent cannot rewrite its own policies, and
-            # project config from the workspace is never loaded.
             XDG_CONFIG_HOME = "${fixerConfig}";
             XDG_DATA_HOME = "${fixerDir}/data";
             XDG_STATE_HOME = "${fixerDir}/state";
@@ -206,8 +192,6 @@ in
             RestartSec = 5;
             StateDirectory = "flake-fixer";
             StateDirectoryMode = "0750";
-            # The sandbox is the real boundary: the agent reads untrusted logs
-            # and upstream code, so nothing secret may be reachable from it.
             ProtectSystem = "strict";
             ProtectHome = true;
             ReadWritePaths = [

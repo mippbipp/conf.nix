@@ -25,7 +25,6 @@ hl.bind(mod .. " + F", function()
 	hl.workspace_rule({ workspace = tostring(ws.id), layout = next })
 end)
 
--- monocle layout needs to dispatch its own `cyclenext` to work
 hl.bind("ALT + tab", function()
 	local ws = hl.get_active_workspace()
 	if not ws or ws.tiled_layout ~= "monocle" then
@@ -72,7 +71,6 @@ hl.bind(mod .. " + U", hl.dsp.workspace.toggle_special())
 hl.bind(mod .. " + Space", hl.dsp.exec_cmd("vicinae vicinae://toggle"))
 hl.bind(mod .. " + V", hl.dsp.exec_cmd("vicinae vicinae://launch/clipboard/history?toggle=true"))
 
--- Hex dictation
 hl.bind("Next", hl.dsp.global("anomaly.hex:dictation-ALT-space"))
 hl.bind("F9", hl.dsp.global("anomaly.hex:paste-last-CTRL-ALT-v"))
 hl.bind(mod .. " + Escape", hl.dsp.global("anomaly.hex:cancel-dictation"))

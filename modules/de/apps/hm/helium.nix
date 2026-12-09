@@ -6,14 +6,8 @@
 }:
 let
   helium = inputs.helium.packages.${pkgs.stdenv.hostPlatform.system}.default;
-  # WebGPU on Linux runs on Dawn's Vulkan backend. ForceEnableWebGpuInterop runs it
-  # there and shares frames with the OpenGL compositor; Chromium's blocklist turns
-  # that interop off on this driver otherwise. Don't enable the Vulkan feature: it
-  # moves compositing to Vulkan, which can't present on Wayland (black window).
-  # Helium's bundled libvulkan fails inside the GPU sandbox, so nixpkgs' loader is
-  # preloaded. The ICD it needs is in /etc/vulkan
-  # (../../../system/hardware/nvidia-drivers.nix). The flake's wrapper already
-  # passes --enable-features; Chromium keeps the last one, so both are repeated.
+  # The flake's wrapper already passes --enable-features; Chromium keeps the
+  # last one, so both are repeated.
   heliumWithWebgpu = pkgs.symlinkJoin {
     name = "${helium.name}-webgpu";
     paths = [ helium ];
@@ -37,8 +31,6 @@ let
   ];
 in
 {
-  # Policies and force-installed extensions come from programs.chromium in
-  # ../system/chromium.nix, since Helium reads /etc/chromium/policies.
   home.packages = [ heliumWithWebgpu ];
 
   xdg.mimeApps = {

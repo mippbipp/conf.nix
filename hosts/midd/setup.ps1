@@ -6,7 +6,6 @@
 
 $ErrorActionPreference = "Stop"
 
-# --- Self-Elevation ---
 if (!([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole] "Administrator")) {
     Write-Host ":: Elevation required. Restarting as Admin..." -ForegroundColor Yellow
     Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"" -Verb RunAs
@@ -15,18 +14,15 @@ if (!([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]:
 
 Write-Host ":: Starting Windows Setup..." -ForegroundColor Cyan
 
-# --- Get Git email and username ---
 $gitEmail = $null
 $gitUsername = $null
 
-# Attempt to auto-detect existing config if Git is already installed
 if (Get-Command git -ErrorAction SilentlyContinue) {
     Write-Host ":: Checking existing Git configuration..." -ForegroundColor DarkGray
     $gitEmail = (git config --global user.email 2>$null).Trim()
     $gitUsername = (git config --global user.name 2>$null).Trim()
 }
 
-# Prompt only if the email was not found
 if ([string]::IsNullOrWhiteSpace($gitEmail)) {
     $gitEmail = Read-Host ":: Enter your email for Git and SSH"
     if ([string]::IsNullOrWhiteSpace($gitEmail)) {
@@ -37,7 +33,6 @@ if ([string]::IsNullOrWhiteSpace($gitEmail)) {
     Write-Host "   -> Found existing Git email: $gitEmail" -ForegroundColor DarkGray
 }
 
-# Prompt only if the username was not found
 if ([string]::IsNullOrWhiteSpace($gitUsername)) {
     $gitUsername = Read-Host ":: Enter your username for Git"
     if ([string]::IsNullOrWhiteSpace($gitUsername)) {
@@ -48,9 +43,6 @@ if ([string]::IsNullOrWhiteSpace($gitUsername)) {
     Write-Host "   -> Found existing Git username: $gitUsername" -ForegroundColor DarkGray
 }
 
-# --- System Prerequisites ---
-
-# VBScript Check (for tauri)
 Write-Host ":: Checking VBScript Capability..." -ForegroundColor Green
 try {
     $vbsCap = Get-WindowsCapability -Online -Name "VBSCRIPT~~~~" -ErrorAction Stop
@@ -69,14 +61,12 @@ try {
     if ($response -ne 'y') { exit 1 }
 }
 
-# Developer Mode
 Write-Host ":: Enabling Developer Mode..." -ForegroundColor Green
 $devModePath = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock"
 if (-not (Test-Path $devModePath)) { New-Item -Path $devModePath -Force | Out-Null }
 Set-ItemProperty -Path $devModePath -Name "AllowDevelopmentWithoutDevLicense" -Value 1 -Type DWord
 Write-Host "   -> Developer Mode Enabled." -ForegroundColor DarkGray
 
-# Execution Policy (allow user / scoop / other to run scripts)
 try {
     Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser -Force -ErrorAction Stop
 } catch {
@@ -88,11 +78,8 @@ try {
     }
 }
 
-# --- Windows Preferences & Cleanup ---
-
 Write-Host ":: Applying Windows Preferences..." -ForegroundColor Green
 
-# Activation
 Write-Host ":: Running Microsoft Activation Scripts (HWID)..." -ForegroundColor Green
 try {
     & ([ScriptBlock]::Create((irm https://get.activated.win))) /hwid
@@ -101,33 +88,26 @@ try {
     Write-Warning "Failed to run activation script!"
 }
 
-# Dark Mode
 $themeKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
 if (-not (Test-Path $themeKey)) { New-Item -Path $themeKey -Force | Out-Null }
 Set-ItemProperty -Path $themeKey -Name "SystemUsesLightTheme" -Value 0 -Type DWord -Force
 Set-ItemProperty -Path $themeKey -Name "AppsUseLightTheme" -Value 0 -Type DWord -Force
 Write-Host "   -> Dark Mode enabled." -ForegroundColor DarkGray
 
-# Disable Edge Password Manager (Enforced Policy)
 Write-Host ":: Enforcing Edge Policies..." -ForegroundColor Green
 $edgePolicy = "HKLM:\SOFTWARE\Policies\Microsoft\Edge"
 if (-not (Test-Path $edgePolicy)) { New-Item -Path $edgePolicy -Force | Out-Null }
-# Set to 0 to disable the password manager completely
 Set-ItemProperty -Path $edgePolicy -Name "PasswordManagerEnabled" -Value 0 -Type DWord -Force
 Write-Host "   -> Edge Password Manager disabled via Policy." -ForegroundColor DarkGray
 
-# Explorer Settings (Show Hidden Files & Extensions)
 Write-Host ":: Configuring File Explorer..." -ForegroundColor Green
 $explorerKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced"
 if (-not (Test-Path $explorerKey)) { New-Item -Path $explorerKey -Force | Out-Null }
-# Hidden = 1 (Show hidden files), 2 (Do not show)
 Set-ItemProperty -Path $explorerKey -Name "Hidden" -Value 1 -Type DWord -Force
-# HideFileExt = 0 (Show file extensions), 1 (Hide extensions)
 Set-ItemProperty -Path $explorerKey -Name "HideFileExt" -Value 0 -Type DWord -Force
 
 Write-Host "   -> Hidden files and file extensions are now visible." -ForegroundColor DarkGray
 
-# Disable Annoyances (Tips, Tricks, Welcome Experience, Suggested Apps)
 $contentKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager"
 if (-not (Test-Path $contentKey)) { New-Item -Path $contentKey -Force | Out-Null }
 Set-ItemProperty -Path $contentKey -Name "SubscribedContent-338387Enabled" -Value 0 -Type DWord -Force
@@ -135,7 +115,6 @@ Set-ItemProperty -Path $contentKey -Name "SubscribedContent-310093Enabled" -Valu
 Set-ItemProperty -Path $contentKey -Name "SystemPaneSuggestionsEnabled" -Value 0 -Type DWord -Force
 Write-Host "   -> Windows tips/ads/suggestions disabled." -ForegroundColor DarkGray
 
-# Disable OneDrive
 Write-Host ":: Disabling OneDrive..." -ForegroundColor Green
 Stop-Process -Name "OneDrive" -ErrorAction SilentlyContinue
 $odPolicyKey = "HKLM:\SOFTWARE\Policies\Microsoft\Windows\OneDrive"
@@ -145,7 +124,6 @@ $runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
 Remove-ItemProperty -Path $runKey -Name "OneDrive" -ErrorAction SilentlyContinue
 Write-Host "   -> OneDrive disabled via Group Policy registry key." -ForegroundColor DarkGray
 
-# --- Time & Location (Dynamic) ---
 Write-Host ":: Configuring Dynamic Timezone & Sync..." -ForegroundColor Green
 
 # Enable System Location Services (Strict dependency for auto-timezone)
@@ -154,18 +132,14 @@ if (-not (Test-Path $locationPath)) { New-Item -Path $locationPath -Force | Out-
 Set-ItemProperty -Path $locationPath -Name "Value" -Value "Allow" -Type String -Force
 Write-Host "   -> System Location Consent: Granted." -ForegroundColor DarkGray
 
-# Enable and Start Auto Time Zone Updater
 Set-Service -Name tzautoupdate -StartupType Automatic
 Start-Service -Name tzautoupdate -ErrorAction SilentlyContinue
 Write-Host "   -> Auto Time Zone Updater: Running." -ForegroundColor DarkGray
 
-# Ensure Windows Time Service is running and force a sync (Resolves immediate drift)
 Set-Service -Name W32Time -StartupType Automatic
 Start-Service -Name W32Time -ErrorAction SilentlyContinue
 
 Write-Host "   -> Forcing NTP Time Sync..." -ForegroundColor DarkGray
-# w32tm /resync can fail if the service just started or the network adapter is unready.
-# Evaluating the output prevents script termination while verifying the state.
 $syncResult = w32tm /resync /force 2>&1 | Out-String
 if ($syncResult -match "successfully") {
     Write-Host "   -> Time synced successfully." -ForegroundColor DarkGray
@@ -173,9 +147,6 @@ if ($syncResult -match "successfully") {
     Write-Warning "Time sync requested but pending network/service availability."
 }
 
-# --- Package Management (Scoop & Winget) ---
-
-# Scoop Bootstrap
 if (-not (Get-Command scoop -ErrorAction SilentlyContinue)) {
     Write-Host ":: Installing Scoop..." -ForegroundColor Cyan
     & ([ScriptBlock]::Create((irm get.scoop.sh))) -RunAsAdmin
@@ -187,7 +158,6 @@ if (-not (Get-Command scoop -ErrorAction SilentlyContinue)) {
 # Install git first (required for scoop buckets)
 scoop install git
 
-# Scoop Buckets
 $buckets = @("extras", "nerd-fonts", "versions") 
 $currentBuckets = scoop bucket list
 foreach ($bucket in $buckets) {
@@ -196,7 +166,6 @@ foreach ($bucket in $buckets) {
     }
 }
 
-# Scoop Packages
 $scoopPackages = @(
     "pwsh", "llvm", "sccache", "cmake", "rustup", "qbittorrent",
     "dotnet-sdk", "flatc", "JetBrainsMono-NF", "cursor-latest",
@@ -211,10 +180,8 @@ foreach ($pkg in $scoopPackages) {
     }
 }
 
-# Code signing doesn't work when installed via Scoop
 winget install --exact --id Microsoft.AzureCLI
 
-# VS Build Tools (Winget)
 Write-Host ":: Checking Visual Studio Build Tools..." -ForegroundColor Green
 $vsInfo = winget list --id Microsoft.VisualStudio.BuildTools --source winget | Out-String
 if ($vsInfo -notmatch "Microsoft.VisualStudio.BuildTools") {
@@ -223,8 +190,6 @@ if ($vsInfo -notmatch "Microsoft.VisualStudio.BuildTools") {
     $args = "--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --passive --wait"
     winget install --id Microsoft.VisualStudio.2022.BuildTools --source winget --force --override $args
 
-    # Double-Check: Wait for the installer process to actually disappear
-    # (Sometimes winget returns early even with --wait)
     Write-Host "   -> Verifying installation completion..." -NoNewline
     while (Get-Process "vs_installer" -ErrorAction SilentlyContinue) {
         Start-Sleep -Seconds 5
@@ -235,10 +200,8 @@ if ($vsInfo -notmatch "Microsoft.VisualStudio.BuildTools") {
     Write-Host "   -> VS Build Tools appear to be installed." -ForegroundColor DarkGray
 }
 
-# Microsoft Store Apps (Winget)
-# Use the Store ID e.g. `winget search "Raycast" --source msstore`
 $storeApps = @(
-    "9PFXXSHC64H3" # Raycast
+    "9PFXXSHC64H3"
 )
 
 Write-Host ":: Installing Microsoft Store Apps..." -ForegroundColor Green
@@ -252,13 +215,8 @@ foreach ($appId in $storeApps) {
     }
 }
 
-# --- Update env ---
-
-# update PATH just for script
 $env:Path = [System.Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path","User")
 
-# permanently set RUSTC_WRAPPER to sccache for user
-# We check 'scoop list' as a fallback because Get-Command can sometimes be stale in the same session
 if ((Get-Command sccache -ErrorAction SilentlyContinue) -or (scoop list sccache)) {
     if ([System.Environment]::GetEnvironmentVariable('RUSTC_WRAPPER', 'User') -ne 'sccache') {
         Write-Host "   -> Setting RUSTC_WRAPPER to sccache (User scope)..."
@@ -270,7 +228,6 @@ if ((Get-Command sccache -ErrorAction SilentlyContinue) -or (scoop list sccache)
     Write-Warning "sccache command not found! RUSTC_WRAPPER was NOT set."
 }
 
-# --- Mise Configuration for pwsh (PowerShell 7) ---
 Write-Host ":: Configuring mise in pwsh profile..." -ForegroundColor Green
 
 if (Get-Command pwsh -ErrorAction SilentlyContinue) {
@@ -280,17 +237,14 @@ if (Get-Command pwsh -ErrorAction SilentlyContinue) {
     $ErrorActionPreference = "Stop"
     $miseInitStr = '(&mise activate pwsh) | Out-String | Invoke-Expression'
     
-    # Ensure the profile directory and file exist
     if (-not (Test-Path $PROFILE)) {
         $profileDir = Split-Path $PROFILE -Parent
         if (-not (Test-Path $profileDir)) { New-Item -ItemType Directory -Path $profileDir -Force | Out-Null }
         New-Item -ItemType File -Path $PROFILE -Force | Out-Null
     }
 
-    # Idempotent check and append
     $profileContent = Get-Content $PROFILE -Raw -ErrorAction SilentlyContinue
     if ([string]::IsNullOrWhiteSpace($profileContent) -or $profileContent -notmatch 'mise activate pwsh') {
-        # Add a newline if the file isn't empty and doesn't end with one
         if (-not [string]::IsNullOrWhiteSpace($profileContent) -and -not $profileContent.EndsWith("`n")) {
             Add-Content -Path $PROFILE -Value "" -NoNewline
             Add-Content -Path $PROFILE -Value "`n"
@@ -302,7 +256,6 @@ if (Get-Command pwsh -ErrorAction SilentlyContinue) {
     }
 '@
 
-    # Execute the block and capture the output to determine the result
     $setupResult = & pwsh -NoProfile -Command $MiseSetupScript
     
     if ($setupResult -eq "true") {
@@ -316,16 +269,12 @@ if (Get-Command pwsh -ErrorAction SilentlyContinue) {
     Write-Warning "pwsh not found! Could not configure mise profile."
 }
 
-# --- SSH & Git Configuration ---
-
 Write-Host ":: Configuring SSH..." -ForegroundColor Green
 
-# Ensure SSH Agent is running
 $sshAgent = Get-Service -Name ssh-agent
 if ($sshAgent.StartType -ne 'Automatic') { Set-Service -Name ssh-agent -StartupType Automatic }
 if ($sshAgent.Status -ne 'Running') { Start-Service ssh-agent }
 
-# Generate Key if missing
 $sshDir = "$env:USERPROFILE\.ssh"
 if (-not (Test-Path $sshDir)) { New-Item -ItemType Directory -Path $sshDir -Force | Out-Null }
 
@@ -335,7 +284,6 @@ if (-not (Test-Path $sshKeyFile)) {
     ssh-keygen -t ed25519 -C $gitEmail -f $sshKeyFile -N '""'
 }
 
-# Add to Agent
 if (Test-Path $sshKeyFile) {
     # ssh-add writes success messages to stderr
     # We temporarily change the error policy for this specific command.
@@ -345,16 +293,13 @@ if (Test-Path $sshKeyFile) {
     $ErrorActionPreference = $oldEAP
 }
 
-# Git Config
 Write-Host ":: Configuring Git..." -ForegroundColor Green
 git config --global user.email $gitEmail
 git config --global user.name $gitUsername
 git config --global core.autocrlf input
 
-# Clone conf.nix
 $repoPath = "$env:USERPROFILE\conf.nix"
 if (-not (Test-Path $repoPath)) {
-    # Copy pubkey to Clipboard and Prompt
     if (Test-Path "$sshKeyFile.pub") {
         $pubKey = Get-Content "$sshKeyFile.pub"
         $pubKey | Set-Clipboard
@@ -378,10 +323,8 @@ if (-not (Test-Path $repoPath)) {
     Write-Host ":: Repo already exists at $repoPath" -ForegroundColor DarkGray
 }
 
-# --- Rust Setup ---
 Write-Host ":: Setting up Rust (MSVC)..." -ForegroundColor Green
 
-# install binstall
 Set-ExecutionPolicy Unrestricted -Scope Process; iex (iwr "https://raw.githubusercontent.com/cargo-bins/cargo-binstall/main/install-from-binstall-release.ps1").Content
 
 if (Get-Command rustup -ErrorAction SilentlyContinue) {

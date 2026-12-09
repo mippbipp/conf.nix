@@ -8,7 +8,7 @@
 {
   home.packages = with pkgs; [
     trash-cli
-    exiftool # metadata plugin
+    exiftool
   ];
 
   programs = {
@@ -18,7 +18,7 @@
 
       settings = {
         auto_check_update = false;
-        cd_on_quit = false; # configured in zsh
+        cd_on_quit = false;
         zoxide_support = true;
         metadata = true;
       };
@@ -42,7 +42,6 @@
 
     zsh.initContent = lib.mkMerge [
       ''
-        # spf cd-on-exit: press Q to quit and cd into the last directory
         spf() {
           export SPF_LAST_DIR="''${XDG_STATE_HOME:-$HOME/.local/state}/superfile/lastdir"
           command superfile "$@"

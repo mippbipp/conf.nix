@@ -14,7 +14,6 @@ const fixture = (name: string) =>
   }).pipe(Effect.provide(BunServices.layer));
 
 describe("blockedAccountsAll decoding", () => {
-  // Captured from X, cut down to two accounts' IDs and handles.
   it.effect("reads the blocked accounts and the next cursor", () =>
     Effect.gen(function* () {
       const body = yield* fixture("blocked-accounts.json");
@@ -73,7 +72,6 @@ describe("blockedAccountsAll decoding", () => {
 });
 
 describe("clankwall decoding", () => {
-  // Captured from /api/accounts?flag=ai&limit=2.
   it.effect("reads the flagged accounts and the next page", () =>
     Effect.gen(function* () {
       const body = yield* fixture("clankwall-accounts.json");

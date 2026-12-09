@@ -6,7 +6,7 @@
 {
   home = {
     packages = with pkgs; [
-      clang # cc for nvim-treesitter
+      clang
       tree-sitter
 
       lua51Packages.lua
@@ -31,24 +31,22 @@
       vimdiffAlias = true;
       extraPackages = with pkgs; [
         lua-language-server
-        python312Packages.pylatexenc # markdown preview
-        lua51Packages.jsregexp # luasnip
+        python312Packages.pylatexenc
+        lua51Packages.jsregexp
         nil
-        qt6.qtdeclarative # qmlls
+        qt6.qtdeclarative
         clang-tools # clangd (mason has no aarch64 build; see lsp.lua)
 
-        # snacks.image
         imagemagick
-        ghostscript # gs
+        ghostscript
         tectonic
-        mermaid-cli # mmdc
+        mermaid-cli
       ];
       withRuby = false;
       withPython3 = false;
     };
   };
 
-  # Prevent home-manager's neovim module from creating init.lua to symlink the whole directory.
   xdg.configFile."nvim/init.lua".enable = pkgs.lib.mkForce false;
   xdg.configFile."nvim".source =
     config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/conf.nix/modules/hm/devenv/nvim";

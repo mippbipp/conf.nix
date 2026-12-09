@@ -18,8 +18,9 @@ const PullRequestJson = Schema.Struct({
   url: Schema.String,
 });
 
-const AutoMergeJson = Schema.Struct({
+const PrStateJson = Schema.Struct({
   autoMergeRequest: Schema.NullOr(Schema.Unknown),
+  labels: Schema.Array(Schema.Struct({ name: Schema.String })),
 });
 
 const IssueJson = Schema.Struct({
@@ -55,7 +56,6 @@ export const layer = Layer.effect(
       );
     };
 
-    // Dry runs read GitHub for real and only log what they would change.
     const write = (
       description: string,
       effect: Effect.Effect<void, GitHubError>
@@ -113,6 +113,15 @@ export const layer = Layer.effect(
       );
     });
 
+    const prState = (number: string) =>
+      gh(["pr", "view", number, "--json", "autoMergeRequest,labels"]).pipe(
+        Effect.flatMap((output) =>
+          decodeJson(PrStateJson)(output).pipe(
+            Effect.mapError(fail("reading the PR's state"))
+          )
+        )
+      );
+
     const holdForReview = Effect.fn("GitHub.holdForReview")(function* (
       pr: PullRequest
     ) {
@@ -124,24 +133,15 @@ export const layer = Layer.effect(
         return;
       }
 
-      // Fails when auto-merge was never on, so read the PR back instead.
-      yield* gh(["pr", "merge", number, "--disable-auto"]).pipe(
-        Effect.catchTag("GitHubError", () => Effect.void)
-      );
+      const before = yield* prState(number);
 
-      const state = yield* gh([
-        "pr",
-        "view",
-        number,
-        "--json",
-        "autoMergeRequest",
-      ]).pipe(
-        Effect.flatMap((output) =>
-          decodeJson(AutoMergeJson)(output).pipe(
-            Effect.mapError(fail("reading the PR's auto-merge state"))
-          )
-        )
-      );
+      if (before.autoMergeRequest === null) {
+        return;
+      }
+
+      yield* gh(["pr", "merge", number, "--disable-auto"]);
+
+      const state = yield* prState(number);
 
       yield* Effect.when(
         Effect.fail(
@@ -170,15 +170,24 @@ export const layer = Layer.effect(
 
       yield* gh(["pr", "edit", number, "--body", update.body]);
 
-      // Removing the label fails when it is absent, which is the state we want.
-      yield* update.needsReview
-        ? gh(["pr", "edit", number, "--add-label", "ready-for-human"])
-        : gh(["pr", "edit", number, "--remove-label", "ready-for-human"]).pipe(
-            Effect.catchTag("GitHubError", () => Effect.void)
-          );
+      if (update.needsReview) {
+        yield* gh(["pr", "edit", number, "--add-label", "ready-for-human"]);
+      } else {
+        const state = yield* prState(number);
 
-      // Auto-merge still waits for every required gate check; squash keeps
-      // main to one commit per update.
+        if (
+          Arr.some(state.labels, (label) => label.name === "ready-for-human")
+        ) {
+          yield* gh([
+            "pr",
+            "edit",
+            number,
+            "--remove-label",
+            "ready-for-human",
+          ]);
+        }
+      }
+
       yield* update.needsReview
         ? holdForReview(pr)
         : gh(["pr", "merge", number, "--auto", "--squash"]);

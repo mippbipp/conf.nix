@@ -1,7 +1,3 @@
-// The desktop GUI bundle that `bun run build` writes: one CommonJS file that
-// requires only what the OpenCode desktop app provides, and default-exports
-// a Plugin.define with a window setup.
-
 /* oxlint-disable effecttsgo/node-builtin-import, import/no-commonjs -- the test reads the bundle and evaluates it as CommonJS, as the desktop app does */
 
 import { readFile } from "node:fs/promises";
@@ -33,7 +29,6 @@ const bundle = Effect.promise(() =>
   readFile(new URL("../dist/gui-experimental.cjs", import.meta.url), "utf8")
 );
 
-// the modules the bundle requires, loaded here as the app loads its own
 const provided = Effect.promise(() =>
   Promise.all([
     import("@opencode/plugin/gui"),
@@ -65,7 +60,6 @@ describe("the desktop GUI bundle", () => {
         const code = yield* bundle;
         const modules = yield* provided;
         const required: Array<string> = [];
-        // what the app's evaluatePluginBundle gives the bundle
         const exports = {};
         const module = { exports };
         const require = (name: string) => {

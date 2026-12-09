@@ -10,7 +10,6 @@ let
   url = "https://${host}.${globals.tailnet.suffix}:${toString tail_port}";
 in
 {
-  # AI tagging via free OpenRouter models. OPENAI_API_KEY in SOPS
   sops.secrets.karakeep_openrouter_env = {
     owner = "root";
     restartUnits = [
@@ -27,7 +26,7 @@ in
     extraEnvironment = {
       PORT = karakeep_port;
       NEXTAUTH_URL = url;
-      DISABLE_SIGNUPS = "true"; # disabled after first user signup
+      DISABLE_SIGNUPS = "true";
       DISABLE_NEW_RELEASE_CHECK = "true";
       OPENAI_BASE_URL = "https://openrouter.ai/api/v1";
       # Models must support response_format:json_schema; the image model also needs image input.
@@ -39,10 +38,9 @@ in
     };
   };
 
-  # Exposed over tailnet HTTPS (generates the `karakeep-serve` unit).
   tailnetExpose.karakeep = {
     httpsPort = tail_port;
     backend = "http://127.0.0.1:${karakeep_port}";
-    dependsOn = [ "karakeep-web.service" ]; # nixos service above
+    dependsOn = [ "karakeep-web.service" ];
   };
 }

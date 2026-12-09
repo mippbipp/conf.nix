@@ -20,7 +20,6 @@ import type { Issue, PullRequest, PullRequestUpdate } from "../src/github.ts";
 import { Nix } from "../src/nix.ts";
 import { Settings } from "../src/settings.ts";
 
-/** Files of one tree, path to content. */
 export type Tree = Map<string, string>;
 
 const lockedNode = (name: string, rev: string) => ({
@@ -37,16 +36,14 @@ const lockedNode = (name: string, rev: string) => ({
   original: { owner: "upstream", repo: name, type: "github" },
 });
 
-/** Fake API and file content: plain JSON values, so stringify cannot throw. */
 export const toJson = (value: Schema.Json): string =>
-  // oxlint-disable-next-line effecttsgo/global-json -- see above
+  // oxlint-disable-next-line effecttsgo/global-json -- fake API and file content are plain JSON values, so stringify cannot throw
   JSON.stringify(value);
 
 const toPrettyJson = (value: Schema.Json): string =>
-  // oxlint-disable-next-line effecttsgo/global-json -- see above
+  // oxlint-disable-next-line effecttsgo/global-json -- fake API and file content are plain JSON values, so stringify cannot throw
   JSON.stringify(value, null, 2);
 
-/** A flake.lock whose root inputs sit at the given seven-character revisions. */
 export const lockAt = (revs: Readonly<Record<string, string>>): string =>
   `${toPrettyJson({
     nodes: {
@@ -68,7 +65,6 @@ export interface IssueEvent {
   readonly title: string;
 }
 
-/** Everything the fake services read and record, inspected by tests. */
 export class World {
   public main: Tree = new Map([["flake.lock", lockAt({ nixpkgs: "aaaaaaa" })]]);
   public head: Tree = new Map(this.main);
@@ -77,7 +73,6 @@ export class World {
   public readonly trees = new Map<string, Tree>();
   public commits: Array<BranchCommit> = [];
   public sync: Option.Option<SyncOutcome> = Option.none();
-  /** flake.lock as `nix flake update` would write it. */
   public updatedLock: Option.Option<string> = Option.none();
   public readonly pushes: Array<{ replace: boolean; sha: string }> = [];
   public pr: Option.Option<PullRequest> = Option.none();
@@ -89,9 +84,7 @@ export class World {
   public readonly verdicts: Array<string> = [];
   public readonly agent: Array<AgentStep> = [];
   public readonly repairRequests: Array<RepairRequest> = [];
-  /** Directories exportTree and importTree were given, in order. */
   public readonly workspaceDirs: Array<string> = [];
-  /** Ordered pushes and review holds, to check which came first. */
   public readonly timeline: Array<string> = [];
   public holdFails = false;
   public agentEnabled = true;
@@ -139,7 +132,6 @@ const diffPaths = (a: Tree, b: Tree) => {
   return Arr.sort(changed, Str.Order);
 };
 
-/** Workspace content standing for a nested repository at a commit. */
 export const gitlinkPrefix = "gitlink:";
 
 const gitlinkPaths = (a: Tree, b: Tree) =>
@@ -329,15 +321,12 @@ const services = (world: World) =>
     Layer.succeed(Settings)(settings)
   );
 
-/** The fake services with the Flake fixer. */
 export const fixerLayer = (world: World) =>
   Layer.merge(services(world), agentLayer(world));
 
-/** The fake services; the Flake fixer is provided only when enabled. */
 export const worldLayer = (world: World) =>
   world.agentEnabled ? fixerLayer(world) : services(world);
 
-/** An agent round that writes files into the workspace and reports them. */
 export const edits =
   (
     files: Readonly<Record<string, string>>,
