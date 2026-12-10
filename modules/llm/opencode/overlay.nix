@@ -17,7 +17,7 @@
           inherit (prev.opencode)
             version
             src
-            node_modules
+            bunDeps
             patches
             ;
         };
