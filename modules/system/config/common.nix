@@ -16,6 +16,8 @@
     kernel.sysctl = {
       "vm.swappiness" = lib.mkDefault 10;
       "vm.vfs_cache_pressure" = lib.mkDefault 50;
+      "kernel.perf_event_paranoid" = lib.mkDefault 1;
+      "kernel.yama.ptrace_scope" = lib.mkDefault 0;
     };
   };
 
