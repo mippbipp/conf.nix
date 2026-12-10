@@ -26,7 +26,6 @@
           yt-dlp
           gptfdisk
           zoom-us
-          code-cursor
           inputs.xmcl.packages.${pkgs.stdenv.hostPlatform.system}.default
           libreoffice
           hunspell

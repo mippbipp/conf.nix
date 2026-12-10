@@ -1,4 +1,5 @@
 {
+  lib,
   pkgs,
   ...
 }@args:
@@ -21,6 +22,10 @@ in
       shell-integration-features = "sudo,title,ssh-env,ssh-terminfo";
       app-notifications = false;
     };
+  };
+  home.packages = lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.xdg-terminal-exec ];
+  xdg.configFile."xdg-terminals.list" = lib.mkIf pkgs.stdenv.hostPlatform.isLinux {
+    text = "com.mitchellh.ghostty.desktop\n";
   };
   xdg.mimeApps = {
     defaultApplications = {

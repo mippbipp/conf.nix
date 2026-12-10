@@ -1,8 +1,35 @@
 {
   pkgs,
   config,
+  lib,
   ...
 }:
+let
+  desktopFile = "nvim.desktop";
+  mimeTypes = [
+    "text/plain"
+    "text/markdown"
+    "text/x-log"
+    "text/csv"
+    "text/x-patch"
+    "text/x-nix"
+    "text/x-lua"
+    "text/x-python"
+    "text/x-shellscript"
+    "application/x-shellscript"
+    "text/javascript"
+    "text/css"
+    "text/rust"
+    "text/x-go"
+    "text/x-csrc"
+    "text/x-chdr"
+    "text/x-c++src"
+    "text/x-c++hdr"
+    "application/json"
+    "application/yaml"
+    "application/toml"
+  ];
+in
 {
   home = {
     packages = with pkgs; [
@@ -47,7 +74,13 @@
     };
   };
 
-  xdg.configFile."nvim/init.lua".enable = pkgs.lib.mkForce false;
-  xdg.configFile."nvim".source =
-    config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/conf.nix/modules/hm/devenv/nvim";
+  xdg = {
+    mimeApps = {
+      defaultApplications = lib.genAttrs mimeTypes (_: desktopFile);
+      associations.added = lib.genAttrs mimeTypes (_: desktopFile);
+    };
+    configFile."nvim/init.lua".enable = pkgs.lib.mkForce false;
+    configFile."nvim".source =
+      config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/conf.nix/modules/hm/devenv/nvim";
+  };
 }
