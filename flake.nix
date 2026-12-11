@@ -85,6 +85,10 @@
       url = "github:vsgoulart/omasnap-flake";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    strata = {
+      url = "github:lgse/strata";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
   };
 
   outputs =

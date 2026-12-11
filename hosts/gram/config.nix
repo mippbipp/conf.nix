@@ -21,7 +21,7 @@
     ../../modules/llm/opencode/browse-relay.nix
     ../../modules/de/system
     ../../modules/de/hyprland/system.nix
-    ../../modules/de/apps/dux-files/system.nix
+    ../../modules/de/apps/strata/system.nix
     ../../modules/llm/t3code/server.nix
   ];
 

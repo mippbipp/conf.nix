@@ -1015,6 +1015,7 @@
         "omasnap": "omasnap",
         "rust-overlay": "rust-overlay",
         "sops-nix": "sops-nix",
+        "strata": "strata",
         "stylix": "stylix",
         "superfile": "superfile",
         "vicinae": "vicinae",
@@ -1081,6 +1082,26 @@
       "original": {
         "owner": "vicinaehq",
         "repo": "soulver-cpp",
+        "type": "github"
+      }
+    },
+    "strata": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1796969579,
+        "narHash": "sha256-TRt6RGtzSmdai3eXRaNOAaXf1B6x0RajbpHvuaGcbA4=",
+        "owner": "lgse",
+        "repo": "strata",
+        "rev": "ec418e0ddc66f4c340c1471a5f7f1651f3b7e3a0",
+        "type": "github"
+      },
+      "original": {
+        "owner": "lgse",
+        "repo": "strata",
         "type": "github"
       }
     },

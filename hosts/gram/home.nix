@@ -8,7 +8,7 @@ _: {
     ../../modules/llm/hm.nix
     ../../modules/de/hm.nix
     ../../modules/de/hyprland/hm.nix
-    ../../modules/de/apps/dux-files/hm.nix
+    ../../modules/de/apps/strata/hm.nix
     ../../modules/de/apps/hm/ghostty.nix
     ../../modules/de/apps/hm/winapps
     ../../modules/de/apps/hm/helium.nix

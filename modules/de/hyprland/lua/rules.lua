@@ -39,7 +39,7 @@ hl.window_rule({
 })
 hl.window_rule({
 	name = "files",
-	match = { class = "^(dev\\.duxlabs\\.files(\\.chooser)?)$" },
+	match = { class = "^(io\\.github\\.lgse\\.Strata(\\.FileChooser)?)$" },
 	float = true,
 	size = { "monitor_w * 0.7", "monitor_h * 0.7" },
 	center = true,
