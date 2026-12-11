@@ -14,15 +14,12 @@
       autoStart = true;
     };
     settings = {
-      faviconService = "twenty";
+      favicon_service = "twenty";
       keybinding = "emacs";
-      popToRootOnClose = true;
-      rootSearch.searchFiles = false;
-      window = {
-        csd = false;
-      };
+      pop_to_root_on_close = true;
+      search_files_in_root = false;
       launcher_window = {
-        opacity = lib.mkForce 0.7;
+        opacity = lib.mkForce 0.5;
       };
     };
   };
