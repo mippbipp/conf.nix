@@ -166,6 +166,7 @@ in
         isWorkPc = true;
         usesWorkGit = true;
         isPersonalHost = true;
+        acceptsTailnetSsh = true;
         pubkey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJFlGnfX0uWipIXc1rpZap0ZxEdGTi4s+QhxriJ5bBcM mippbipp@warpe";
       };
       pewter = {

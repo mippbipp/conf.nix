@@ -1,9 +1,13 @@
 {
+  lib,
   pkgs,
   config,
   inputs,
   ...
 }:
+let
+  agentsDir = "${config.home.homeDirectory}/conf.nix/modules/llm/.agents";
+in
 {
   imports = [
     ./opencode/app.nix
@@ -11,8 +15,14 @@
   ];
 
   home = {
-    file.".agents".source =
-      config.lib.file.mkOutOfStoreSymlink "${config.home.homeDirectory}/conf.nix/modules/llm/.agents";
+    file.".agents".source = config.lib.file.mkOutOfStoreSymlink agentsDir;
+
+    activation.checkAgentsSubmodule = lib.hm.dag.entryBefore [ "writeBoundary" ] ''
+      if [[ ! -f ${lib.escapeShellArg "${agentsDir}/global.md"} ]]; then
+        errorEcho ${lib.escapeShellArg "${agentsDir}/global.md is missing; run `git submodule update --init` in ~/conf.nix."}
+        exit 1
+      fi
+    '';
 
     packages = with pkgs; [
       kiro-cli

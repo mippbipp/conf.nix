@@ -57,6 +57,17 @@ Use `agent-browser` for browser automation. Before the first use, run
 `actions-lock` Build gate job verifies it. After changing any `uses:` line, run
 `gh actions-lock` and commit the updated lockfile.
 
+## External infrastructure
+
+Each folder in `terraform/` is one OpenTofu stack. Before you change one, read
+`docs/adr/0011-control-plane-external-infra-tofu.md`.
+
+- `terraform/tailscale/`: the tailnet policy (ACLs, Tailscale SSH rules, and
+  grants) and tailnet DNS. Read it to check whether one host can reach or SSH
+  into another.
+- `terraform/cloudflare/`: the `mippbipp.com` zone and its DNS records.
+- `terraform/oci/`: pewter's OCI network, instance, volume, and budget.
+
 ## Encrypted secrets
 
 Before editing `secrets/me.yaml`, set `SOPS_AGE_KEY_FILE=<filepath from modules/system/config/sops.nix>` in the command environment. Verify the encrypted diff afterward and keep decrypted values out of command output.
