@@ -52,6 +52,20 @@ in
             };
           };
         };
+
+        "pictures" = {
+          path = "/home/${username}/Pictures";
+          devices = remotePeerNames;
+          type = "sendreceive";
+          ignorePerms = true;
+          versioning = {
+            type = "staggered";
+            params = {
+              cleanInterval = "3600";
+              maxAge = "2592000";
+            };
+          };
+        };
       };
     };
   };
