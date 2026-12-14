@@ -19,6 +19,7 @@
     ../../modules/llm/opencode/server.nix
     ../../modules/llm/opencode/browse-relay.nix
     ../../modules/system/config/syncthing.nix
+    ../../modules/theme/palette.nix
     ./attic.nix
     ./karakeep.nix
     ./flake-updater

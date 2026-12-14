@@ -1,8 +1,8 @@
 { pkgs, ... }:
 {
+  imports = [ ./palette.nix ];
+
   stylix = {
-    enable = true;
-    autoEnable = false;
     overlays.enable = true;
     targets = {
       console.enable = true;
@@ -14,11 +14,8 @@
         enable = true;
         fonts.enable = true;
       };
-      gtksourceview.enable = true;
       nixos-icons.enable = true;
     };
-    base16Scheme = ./mipp.yaml;
-    polarity = "dark";
     cursor = {
       name = "Bibata-Original-Classic";
       package = pkgs.bibata-cursors;

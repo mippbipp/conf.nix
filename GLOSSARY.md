@@ -90,9 +90,9 @@ _Avoid_: pinned input
 The Nix theming framework that sets palette, fonts, and cursor and propagates via Home Manager. Targets auto-enable; those with custom theming are disabled.
 _Avoid_: theme manager (generic)
 
-**Manual sync**:
-Keeping the nvim colorscheme equal to the Stylix `base16Scheme` by hand for nvim portability. See ADR 0016.
-_Avoid_: auto sync
+**Stylix palette file**:
+The palette JSON that Stylix writes from the Stylix `base16Scheme` on every NixOS host. Neovim reads its colours from it. See ADR 0016.
+_Avoid_: manual sync
 
 ## AI
 

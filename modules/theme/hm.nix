@@ -22,7 +22,6 @@
         fonts.enable = true;
         opacity.enable = true;
       };
-      gtksourceview.enable = true;
       lazygit.enable = true;
       mpv = {
         enable = true;
