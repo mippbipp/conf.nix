@@ -1,5 +1,13 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Array as Arr, Cause, Effect, Exit, String as Str } from "effect";
+import {
+  Array as Arr,
+  Cause,
+  DateTime,
+  Effect,
+  Exit,
+  Option,
+  String as Str,
+} from "effect";
 
 import { internal as plugin } from "../src/index.ts";
 import { missingFolder, throwawayFolder } from "./folder.ts";
@@ -29,7 +37,33 @@ type Execute = (
   { readonly message: string }
 >;
 
+type StatusExecute = (
+  input: { readonly sessionID: string },
+  context: Called
+) => Effect.Effect<
+  { readonly content?: unknown; readonly output?: unknown },
+  { readonly message: string }
+>;
+
+interface FakeSession {
+  readonly agent?: string;
+  readonly busy?: number;
+  readonly directory?: string;
+  readonly idle?: number;
+  readonly outcome?: string;
+  readonly parentID?: string;
+}
+type FakeMessage =
+  | {
+      readonly at: number;
+      readonly text: ReadonlyArray<string>;
+      readonly type: "assistant";
+    }
+  | { readonly at: number; readonly type: "user" | "idle" };
+
 const fakeHost = (mode = "subagent") => {
+  const sessions: Record<string, FakeSession> = {};
+  const messages: Record<string, ReadonlyArray<FakeMessage>> = {};
   const created: Array<unknown> = [];
   const prompted: Array<unknown> = [];
   const moved: Array<unknown> = [];
@@ -53,17 +87,55 @@ const fakeHost = (mode = "subagent") => {
           : Effect.succeed({ data: { id: agentID, mode } }),
     },
     session: {
+      context: ({ sessionID }: { sessionID: string }) =>
+        Effect.succeed(
+          Arr.map(messages[sessionID] ?? [], (message) => ({
+            content:
+              message.type === "assistant"
+                ? Arr.map(message.text, (text) => ({ text, type: "text" }))
+                : [],
+            id: "msg",
+            time: { created: DateTime.makeUnsafe(message.at) },
+            type: message.type,
+          }))
+        ),
       create: (input: unknown) =>
         Effect.sync(() => {
           calls.push("create");
           created.push(input);
           return { id: CHILD };
         }),
-      get: () =>
-        Effect.succeed({
-          id: PARENT,
-          model: { id: "parent-model", providerID: "kiro" },
-        }),
+      get: ({ sessionID }: { sessionID: string }) => {
+        if (sessionID === PARENT) {
+          return Effect.succeed({
+            id: PARENT,
+            model: { id: "parent-model", providerID: "kiro" },
+          });
+        }
+        const found = sessions[sessionID];
+        return found === undefined
+          ? Effect.fail("not found")
+          : Effect.succeed({
+              agent: found.agent ?? "general",
+              id: sessionID,
+              location: { directory: found.directory ?? "/work/child" },
+              model: { id: "claude-haiku-5.5", providerID: "kiro" },
+              outcome: found.outcome,
+              parentID: found.parentID,
+              time: {
+                busy:
+                  found.busy === undefined
+                    ? undefined
+                    : DateTime.makeUnsafe(found.busy),
+                created: DateTime.makeUnsafe(0),
+                idle:
+                  found.idle === undefined
+                    ? undefined
+                    : DateTime.makeUnsafe(found.idle),
+                updated: DateTime.makeUnsafe(0),
+              },
+            });
+      },
       hook: (name: string, handler: (event: never) => Effect.Effect<void>) =>
         Effect.sync(() => {
           hooks[name] = handler;
@@ -103,6 +175,16 @@ const fakeHost = (mode = "subagent") => {
         }),
     },
   };
+  const status = Effect.gen(function* () {
+    // oxlint-disable-next-line quality/no-chained-type-assertions -- the fake host holds only what the plugin calls
+    yield* plugin.make(ctx as unknown as Host).pipe(Effect.scoped);
+    const found = Arr.findFirst(tools, (item) => item.name === "status");
+    assert.isTrue(Option.isSome(found));
+    // oxlint-disable-next-line quality/no-chained-type-assertions -- the fake host's tool is called with a partial context
+    const execute = Option.getOrThrow(found)
+      .execute as unknown as StatusExecute;
+    return (sessionID: string) => execute({ sessionID }, { sessionID: PARENT });
+  });
   const spawn = Effect.gen(function* () {
     // oxlint-disable-next-line quality/no-chained-type-assertions -- the fake host holds only what the plugin calls
     yield* plugin.make(ctx as unknown as Host).pipe(Effect.scoped);
@@ -133,10 +215,19 @@ const fakeHost = (mode = "subagent") => {
     pin,
     prompted,
     puts,
+    setSession: (
+      id: string,
+      session: FakeSession,
+      list: ReadonlyArray<FakeMessage>
+    ) => {
+      sessions[id] = session;
+      messages[id] = list;
+    },
     setSkills: (next: typeof skills) => {
       skills = next;
     },
     spawn,
+    status,
     tools,
   };
 };
@@ -145,13 +236,16 @@ const messageOf = (exit: Exit.Exit<unknown, { readonly message: string }>) =>
   Exit.isFailure(exit) ? Cause.pretty(exit.cause) : "";
 
 describe("spawn", () => {
-  it.effect("registers one tool named spawn without Code Mode", () =>
+  it.effect("registers spawn and status without Code Mode", () =>
     Effect.gen(function* () {
       const host = fakeHost();
       yield* host.spawn;
       assert.deepStrictEqual(
         Arr.map(host.tools, (tool) => [tool.name, tool.options]),
-        [["spawn", { codemode: false, namespace: "mippmap" }]]
+        [
+          ["spawn", { codemode: false, namespace: "mippmap" }],
+          ["status", { codemode: false, namespace: "mippmap" }],
+        ]
       );
     })
   );
@@ -372,6 +466,102 @@ describe("pinning attached skills", () => {
       host.failPuts(true);
       const exit = yield* Effect.exit(host.pin(["alpha"]));
       assert.isTrue(Exit.isSuccess(exit));
+    })
+  );
+});
+
+const HOUR = 3_600_000;
+
+describe("status", () => {
+  it.effect("reports a running child without a report", () =>
+    Effect.gen(function* () {
+      const host = fakeHost();
+      host.setSession(CHILD, { busy: 5 * HOUR, parentID: PARENT }, [
+        { at: 5 * HOUR, type: "user" },
+      ]);
+      const status = yield* host.status;
+      const result = yield* status(CHILD);
+      assert.deepStrictEqual(result.output, {
+        agent: "general",
+        directory: "/work/child",
+        lastMessageAt: "1970-01-01T05:00:00.000Z",
+        model: "kiro/claude-haiku-5.5",
+        sessionID: CHILD,
+        state: "running",
+      });
+    })
+  );
+
+  it.effect("returns the last assistant message of an idle child", () =>
+    Effect.gen(function* () {
+      const host = fakeHost();
+      host.setSession(
+        CHILD,
+        {
+          busy: 4 * HOUR,
+          idle: 6 * HOUR,
+          outcome: "succeeded",
+          parentID: PARENT,
+        },
+        [
+          { at: HOUR, text: ["early"], type: "assistant" },
+          { at: 5 * HOUR, text: ["All ", "done."], type: "assistant" },
+          { at: 6 * HOUR, type: "idle" },
+        ]
+      );
+      const status = yield* host.status;
+      const result = yield* status(CHILD);
+      const { idleFor, ...rest } = result.output as { idleFor: string };
+      assert.isString(idleFor);
+      assert.deepStrictEqual(rest, {
+        agent: "general",
+        directory: "/work/child",
+        idleSince: "1970-01-01T06:00:00.000Z",
+        lastMessageAt: "1970-01-01T06:00:00.000Z",
+        model: "kiro/claude-haiku-5.5",
+        outcome: "succeeded",
+        report: "All done.",
+        sessionID: CHILD,
+        state: "idle",
+        truncated: false,
+      });
+      assert.include(String(result.content), "All done.");
+    })
+  );
+
+  it.effect("cuts a long report at 4,000 characters and says so", () =>
+    Effect.gen(function* () {
+      const host = fakeHost();
+      host.setSession(
+        CHILD,
+        { idle: HOUR, outcome: "succeeded", parentID: PARENT },
+        [{ at: HOUR, text: [Str.repeat(5000)("a")], type: "assistant" }]
+      );
+      const status = yield* host.status;
+      const result = yield* status(CHILD);
+      const output = result.output as { report: string; truncated: boolean };
+      assert.strictEqual(output.report.length, 4000);
+      assert.isTrue(output.truncated);
+      assert.include(String(result.content), "cut at 4,000 characters");
+    })
+  );
+
+  it.effect("refuses an unknown session", () =>
+    Effect.gen(function* () {
+      const host = fakeHost();
+      const status = yield* host.status;
+      const exit = yield* Effect.exit(status("ses_missing"));
+      assert.include(messageOf(exit), "Session not found: ses_missing");
+    })
+  );
+
+  it.effect("refuses a session that isn't the caller's child", () =>
+    Effect.gen(function* () {
+      const host = fakeHost();
+      host.setSession(CHILD, { parentID: "ses_other" }, []);
+      const status = yield* host.status;
+      const exit = yield* Effect.exit(status(CHILD));
+      assert.include(messageOf(exit), "isn't a child of this session");
     })
   );
 });

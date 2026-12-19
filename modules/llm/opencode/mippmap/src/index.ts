@@ -5,7 +5,16 @@ import path from "node:path";
 
 import { Agent, Location, Model, type Plugin } from "@opencode/plugin/effect";
 import { Error as ToolError } from "@opencode/plugin/promise/tool";
-import { Array as Arr, Effect, Option, Schema, String as Str } from "effect";
+import {
+  Array as Arr,
+  DateTime,
+  Effect,
+  Option,
+  Result,
+  Schema,
+  String as Str,
+  type Types,
+} from "effect";
 
 const DEFAULT_AGENT = "general";
 
@@ -44,6 +53,39 @@ const description = Arr.join(
   ],
   "\n"
 );
+
+const StatusInput = Schema.Struct({
+  sessionID: Schema.String.annotate({
+    description: "The sessionID that mippmap_spawn returned for the subagent",
+  }),
+});
+
+const StatusOutput = Schema.Struct({
+  agent: Schema.optionalKey(Schema.String),
+  directory: Schema.String,
+  idleFor: Schema.optionalKey(Schema.String),
+  idleSince: Schema.optionalKey(Schema.String),
+  lastMessageAt: Schema.optionalKey(Schema.String),
+  model: Schema.optionalKey(Schema.String),
+  outcome: Schema.optionalKey(Schema.String),
+  report: Schema.optionalKey(Schema.String),
+  sessionID: Schema.String,
+  state: Schema.Literals(["running", "idle"]),
+  truncated: Schema.optionalKey(Schema.Boolean),
+});
+
+type StatusReport = Types.Mutable<typeof StatusOutput.Type>;
+
+const statusDescription =
+  "Reports whether a subagent you spawned is running or idle, and returns its last report when idle. Call it before you tell the user a subagent is still running, and when a subagent's report seems overdue.";
+
+const REPORT_LIMIT = 4000;
+
+const formatAge = (ms: number) => {
+  const minutes = Math.max(0, Math.floor(ms / 60_000));
+  const hours = Math.floor(minutes / 60);
+  return hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`;
+};
 
 class Refused extends Schema.TaggedError<
   Refused,
@@ -199,6 +241,126 @@ const make = Effect.fn("Mippmap.make")(function* (ctx: Host) {
       })
     );
 
+  const inspect = Effect.fn("Mippmap.inspect")(function* (
+    input: typeof StatusInput.Type,
+    context: Called
+  ) {
+    const sessionID = input.sessionID as Called["sessionID"];
+    const child = yield* ctx.session
+      .get({ sessionID })
+      .pipe(
+        Effect.mapError(() =>
+          refuse(
+            `Session not found: ${input.sessionID}. Pass the sessionID mippmap_spawn returned.`
+          )
+        )
+      );
+    if (child.parentID !== context.sessionID) {
+      return yield* refuse(
+        `Session ${input.sessionID} isn't a child of this session. mippmap_status only reports on subagents you spawned.`
+      );
+    }
+    // The plugin context has no session.active. time.busy is the start of the
+    // latest run and time.idle the end of the last completed one, so a busy
+    // time after the idle time means the session is still running.
+    const busyAt = Option.fromNullishOr(child.time.busy);
+    const idleAt = Option.fromNullishOr(child.time.idle);
+    const running = Option.match(busyAt, {
+      onNone: () => false,
+      onSome: (busy) =>
+        Option.match(idleAt, {
+          onNone: () => true,
+          onSome: (idle) =>
+            DateTime.toEpochMillis(busy) > DateTime.toEpochMillis(idle),
+        }),
+    });
+    const messages = yield* ctx.session
+      .context({ sessionID })
+      .pipe(
+        Effect.mapError(() =>
+          refuse(`Couldn't read the messages of ${input.sessionID}.`)
+        )
+      );
+    const output: StatusReport = {
+      directory: child.location.directory,
+      sessionID: input.sessionID,
+      state: "running",
+    };
+    if (child.agent !== undefined) {
+      output.agent = child.agent;
+    }
+    if (child.model !== undefined) {
+      output.model = `${child.model.providerID}/${child.model.id}`;
+    }
+    const lastMessage = Arr.last(messages);
+    if (Option.isSome(lastMessage)) {
+      output.lastMessageAt = DateTime.formatIso(lastMessage.value.time.created);
+    }
+    if (running) {
+      return output;
+    }
+    output.state = "idle";
+    if (child.outcome !== undefined) {
+      output.outcome = child.outcome;
+    }
+    if (Option.isSome(idleAt)) {
+      const now = yield* DateTime.now;
+      output.idleSince = DateTime.formatIso(idleAt.value);
+      output.idleFor = formatAge(
+        DateTime.toEpochMillis(now) - DateTime.toEpochMillis(idleAt.value)
+      );
+    }
+    const report = Arr.last(
+      Arr.filterMap(messages, (message) => {
+        if (message.type !== "assistant") {
+          return Result.failVoid;
+        }
+        const text = Arr.join(
+          Arr.filterMap(message.content, (part) =>
+            part.type === "text" ? Result.succeed(part.text) : Result.failVoid
+          ),
+          ""
+        );
+        return Str.isNonEmpty(Str.trim(text))
+          ? Result.succeed(text)
+          : Result.failVoid;
+      })
+    );
+    if (Option.isSome(report)) {
+      output.report = Str.slice(0, REPORT_LIMIT)(report.value);
+      output.truncated = report.value.length > REPORT_LIMIT;
+    }
+    return output;
+  });
+
+  const status = (input: typeof StatusInput.Type, context: Called) =>
+    inspect(input, context).pipe(
+      Effect.mapBoth({
+        onFailure: (error) => ToolError.make({ message: error.message }),
+        onSuccess: (output) => {
+          const lines = [
+            `Session ${output.sessionID} is ${output.state}.`,
+            `Directory: ${output.directory}`,
+            `Agent: ${output.agent ?? "unknown"}, model: ${output.model ?? "unknown"}`,
+            `Last message: ${output.lastMessageAt ?? "none"}`,
+          ];
+          if (output.state === "idle") {
+            lines.push(
+              `Idle for ${output.idleFor ?? "an unknown time"} (since ${output.idleSince ?? "unknown"}), outcome: ${output.outcome ?? "unknown"}.`,
+              output.report === undefined
+                ? "It sent no assistant message."
+                : `Last report${output.truncated === true ? ` (cut at ${REPORT_LIMIT.toLocaleString("en-US")} characters)` : ""}:\n${output.report}`
+            );
+          }
+          return {
+            content: Arr.join(lines, "\n"),
+            metadata: { sessionID: output.sessionID, state: output.state },
+            output,
+          };
+        },
+      })
+    );
+
   // The prompt hook runs before skill resolution, so it only sees skill IDs.
   // The text comes from the skill list, from the session's own directory.
   const pin = Effect.fn("Mippmap.pin")(function* (
@@ -274,6 +436,14 @@ const make = Effect.fn("Mippmap.make")(function* (ctx: Host) {
       name: "spawn",
       options: { codemode: false, namespace: "mippmap" },
       output: Output,
+    });
+    editor.add({
+      description: statusDescription,
+      execute: status,
+      input: StatusInput,
+      name: "status",
+      options: { codemode: false, namespace: "mippmap" },
+      output: StatusOutput,
     });
   });
 });

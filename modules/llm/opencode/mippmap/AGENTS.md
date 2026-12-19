@@ -5,10 +5,11 @@ This directory is an Effect plugin and a package of the root Bun workspace
 `node_modules/effect/AGENTS.md` at the repo root completely and follow its
 links when needed.
 
-It adds one tool, `mippmap_spawn({ directory, prompt, description, agent?, model? })`.
-It replaces three calls (spawn a subagent, `session.move`, send the real
+It adds two tools. `mippmap_spawn({ directory, prompt, description, agent?, model? })`
+replaces three calls (spawn a subagent, `session.move`, send the real
 prompt) with one: it creates a child session of the caller, moves it to
 `directory`, prompts it and returns the child's session ID at once.
+`mippmap_status({ sessionID })` reports whether a child of the caller is running or idle (from `time.busy` and `time.idle`, because the plugin context has no `session.active`) and, when idle, returns its last assistant message cut at 4,000 characters, so an agent can check before it says a child is still running.
 
 ## How it works
 
