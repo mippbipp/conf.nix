@@ -250,10 +250,12 @@ const make = Effect.fn("Mippmap.make")(function* (ctx: Host) {
   });
 
   yield* ctx.session.hook("prompt", (event) =>
-    pin(
-      event.sessionID,
-      Arr.map(event.prompt.skills ?? [], (skill) => skill.id)
-    ).pipe(
+    Effect.suspend(() => {
+      const ids = Arr.map(event.prompt.skills ?? [], (skill) => skill.id);
+      return Arr.isReadonlyArrayNonEmpty(ids)
+        ? pin(event.sessionID, ids)
+        : Effect.void;
+    }).pipe(
       Effect.catchCause((cause) =>
         Effect.logWarning("mippmap: pinning attached skills failed", cause)
       )
