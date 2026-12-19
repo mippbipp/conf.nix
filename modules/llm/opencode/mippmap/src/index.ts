@@ -5,7 +5,7 @@ import path from "node:path";
 
 import { Agent, Location, Model, type Plugin } from "@opencode/plugin/effect";
 import { Error as ToolError } from "@opencode/plugin/promise/tool";
-import { Array as Arr, Effect, Schema } from "effect";
+import { Array as Arr, Effect, Option, Schema, String as Str } from "effect";
 
 const DEFAULT_AGENT = "general";
 
@@ -72,7 +72,24 @@ const parseModel = (text: string) =>
     try: () => Model.Ref.parse(text),
   });
 
-type Host = Pick<Plugin.Context, "agent" | "session" | "tool">;
+const PIN_LIMIT_BYTES = 32 * 1024;
+const PINNED_NOTE =
+  "The user attached this skill earlier in the session. It stays in force after compaction.";
+const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/u;
+
+const pinnedText = (id: string, content: string) =>
+  Arr.join(
+    [
+      `<skill_content name="${id}">`,
+      Str.trim(Str.replace(FRONTMATTER, "")(content)),
+      "</skill_content>",
+      "",
+      PINNED_NOTE,
+    ],
+    "\n"
+  );
+
+type Host = Pick<Plugin.Context, "agent" | "session" | "skill" | "tool">;
 interface Called {
   readonly sessionID: Parameters<Host["session"]["get"]>[0]["sessionID"];
 }
@@ -181,6 +198,67 @@ const make = Effect.fn("Mippmap.make")(function* (ctx: Host) {
         }),
       })
     );
+
+  // The prompt hook runs before skill resolution, so it only sees skill IDs.
+  // The text comes from the skill list, from the session's own directory.
+  const pin = Effect.fn("Mippmap.pin")(function* (
+    sessionID: Called["sessionID"],
+    ids: ReadonlyArray<string>
+  ) {
+    const directory = yield* ctx.session.get({ sessionID }).pipe(
+      Effect.map((session) =>
+        Option.fromNullishOr(session.location?.directory)
+      ),
+      Effect.orElseSucceed(Option.none)
+    );
+    const listed = yield* ctx.skill.list(
+      Option.match(directory, {
+        onNone: () => ({}),
+        onSome: (found) => ({ location: { directory: found } }),
+      })
+    );
+    yield* Effect.forEach(
+      Arr.dedupe(ids),
+      (id) =>
+        Option.match(
+          Arr.findFirst(listed.data, (item) => item.id === id),
+          {
+            onNone: () =>
+              Effect.logWarning(`mippmap: skill ${id} not found, not pinned`),
+            onSome: (skill) => {
+              const value = pinnedText(id, skill.content);
+              const bytes = Buffer.byteLength(value);
+              return bytes > PIN_LIMIT_BYTES
+                ? Effect.logWarning(
+                    `mippmap: skill ${id} is ${bytes} bytes, over the ${PIN_LIMIT_BYTES} byte limit, not pinned`
+                  )
+                : ctx.session.instructions.entry
+                    .put({ key: `skill-${id}`, sessionID, value })
+                    .pipe(
+                      Effect.catchCause((cause) =>
+                        Effect.logWarning(
+                          `mippmap: pinning skill ${id} failed`,
+                          cause
+                        )
+                      )
+                    );
+            },
+          }
+        ),
+      { concurrency: 1 }
+    );
+  });
+
+  yield* ctx.session.hook("prompt", (event) =>
+    pin(
+      event.sessionID,
+      Arr.map(event.prompt.skills ?? [], (skill) => skill.id)
+    ).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("mippmap: pinning attached skills failed", cause)
+      )
+    )
+  );
 
   yield* ctx.tool.transform((editor) => {
     editor.namespace({

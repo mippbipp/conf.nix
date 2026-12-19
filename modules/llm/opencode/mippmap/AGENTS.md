@@ -23,6 +23,16 @@ prompt) with one: it creates a child session of the caller, moves it to
 - The prompt starts with "You are a subagent spawned by another session.", as
   the built-in tool's does.
 
+## Pinned skills
+
+A `prompt` session hook pins every skill the user attaches in a prompt as the
+session instruction entry `skill-<id>`, so the text survives compaction, which
+drops it from the user message. The hook sees only skill IDs, so it reads the
+text from `ctx.skill.list()`, strips the frontmatter and wraps it in
+`<skill_content>`. A second attach replaces the entry. A skill over 32 KiB is
+skipped with a warning, and a failed put is logged without failing the prompt.
+Skills the agent loads with the `skill` tool are not pinned.
+
 ## Layout
 
 `src/index.ts` is what OpenCode loads. `package.nix` runs the checks and

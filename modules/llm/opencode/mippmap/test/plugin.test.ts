@@ -1,5 +1,5 @@
 import { assert, describe, it } from "@effect/vitest";
-import { Array as Arr, Cause, Effect, Exit } from "effect";
+import { Array as Arr, Cause, Effect, Exit, String as Str } from "effect";
 
 import { internal as plugin } from "../src/index.ts";
 import { missingFolder, throwawayFolder } from "./folder.ts";
@@ -35,6 +35,10 @@ const fakeHost = (mode = "subagent") => {
   const moved: Array<unknown> = [];
   const calls: Array<string> = [];
   const tools: Array<Tool> = [];
+  const puts: Array<{ key: string; sessionID: string; value: unknown }> = [];
+  const hooks: Record<string, (event: never) => Effect.Effect<void>> = {};
+  let skills: ReadonlyArray<{ content: string; id: string }> = [];
+  let failPuts = false;
   const editor: Pick<Editor, "add" | "namespace"> = {
     add: (tool) => {
       tools.push(tool);
@@ -60,6 +64,21 @@ const fakeHost = (mode = "subagent") => {
           id: PARENT,
           model: { id: "parent-model", providerID: "kiro" },
         }),
+      hook: (name: string, handler: (event: never) => Effect.Effect<void>) =>
+        Effect.sync(() => {
+          hooks[name] = handler;
+          return { dispose: Effect.void };
+        }),
+      instructions: {
+        entry: {
+          put: (input: { key: string; sessionID: string; value: unknown }) =>
+            failPuts
+              ? Effect.fail("413 too large")
+              : Effect.sync(() => {
+                  puts.push(input);
+                }),
+        },
+      },
       move: (input: unknown) =>
         Effect.sync(() => {
           calls.push("move");
@@ -71,6 +90,10 @@ const fakeHost = (mode = "subagent") => {
           prompted.push(input);
           return {};
         }),
+    },
+    skill: {
+      list: () =>
+        Effect.succeed({ data: skills, location: { directory: "/work" } }),
     },
     tool: {
       transform: (fn: (editor: Editor) => void) =>
@@ -89,7 +112,33 @@ const fakeHost = (mode = "subagent") => {
     const execute = tool.execute as unknown as Execute;
     return (input: Input) => execute(input, { sessionID: PARENT });
   });
-  return { calls, created, moved, prompted, spawn, tools };
+  const pin = (ids: ReadonlyArray<string>) =>
+    Effect.gen(function* () {
+      // oxlint-disable-next-line quality/no-chained-type-assertions -- the fake host holds only what the plugin calls
+      yield* plugin.make(ctx as unknown as Host).pipe(Effect.scoped);
+      const hook = hooks.prompt;
+      assert.isDefined(hook);
+      yield* hook({
+        prompt: { skills: Arr.map(ids, (id) => ({ id })), text: "go" },
+        sessionID: PARENT,
+      } as never);
+    });
+  return {
+    calls,
+    created,
+    failPuts: (value: boolean) => {
+      failPuts = value;
+    },
+    moved,
+    pin,
+    prompted,
+    puts,
+    setSkills: (next: typeof skills) => {
+      skills = next;
+    },
+    spawn,
+    tools,
+  };
 };
 
 const messageOf = (exit: Exit.Exit<unknown, { readonly message: string }>) =>
@@ -243,5 +292,86 @@ describe("spawn", () => {
         assert.deepStrictEqual(host.created, []);
       })
     )
+  );
+});
+
+const TEXT_LIMIT = 32 * 1024;
+const ATTACHED =
+  "The user attached this skill earlier in the session. It stays in force after compaction.";
+const wrapped = (id: string, body: string) =>
+  `<skill_content name="${id}">\n${body}\n</skill_content>\n\n${ATTACHED}`;
+
+describe("pinning attached skills", () => {
+  it.effect("puts one wrapped entry per attached skill", () =>
+    Effect.gen(function* () {
+      const host = fakeHost();
+      host.setSkills([
+        { content: "---\nname: alpha\n---\n# Alpha\nDo A.", id: "alpha" },
+        { content: "# Beta\nDo B.", id: "beta" },
+        { content: "unused", id: "gamma" },
+      ]);
+      yield* host.pin(["alpha", "beta"]);
+      assert.deepStrictEqual(host.puts, [
+        {
+          key: "skill-alpha",
+          sessionID: PARENT,
+          value: wrapped("alpha", "# Alpha\nDo A."),
+        },
+        {
+          key: "skill-beta",
+          sessionID: PARENT,
+          value: wrapped("beta", "# Beta\nDo B."),
+        },
+      ]);
+    })
+  );
+
+  it.effect("puts nothing when the prompt has no skills", () =>
+    Effect.gen(function* () {
+      const host = fakeHost();
+      host.setSkills([{ content: "x", id: "alpha" }]);
+      yield* host.pin([]);
+      assert.deepStrictEqual(host.puts, []);
+    })
+  );
+
+  it.effect("uses the same key when a skill is attached again", () =>
+    Effect.gen(function* () {
+      const host = fakeHost();
+      host.setSkills([{ content: "old", id: "alpha" }]);
+      yield* host.pin(["alpha"]);
+      host.setSkills([{ content: "new", id: "alpha" }]);
+      yield* host.pin(["alpha"]);
+      assert.deepStrictEqual(
+        Arr.map(host.puts, (put) => put.key),
+        ["skill-alpha", "skill-alpha"]
+      );
+      assert.deepStrictEqual(host.puts[1]?.value, wrapped("alpha", "new"));
+    })
+  );
+
+  it.effect("skips a skill over 32 KiB and pins the others", () =>
+    Effect.gen(function* () {
+      const host = fakeHost();
+      host.setSkills([
+        { content: Str.repeat(TEXT_LIMIT + 1)("x"), id: "huge" },
+        { content: "small", id: "alpha" },
+      ]);
+      yield* host.pin(["huge", "alpha"]);
+      assert.deepStrictEqual(
+        Arr.map(host.puts, (put) => put.key),
+        ["skill-alpha"]
+      );
+    })
+  );
+
+  it.effect("doesn't fail the prompt when a put fails", () =>
+    Effect.gen(function* () {
+      const host = fakeHost();
+      host.setSkills([{ content: "small", id: "alpha" }]);
+      host.failPuts(true);
+      const exit = yield* Effect.exit(host.pin(["alpha"]));
+      assert.isTrue(Exit.isSuccess(exit));
+    })
   );
 });
