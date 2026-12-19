@@ -1,0 +1,18 @@
+{
+  "name": "opencode-mippmap",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "bun --bun vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:effect",
+    "@opencode/plugin": "2.2.6",
+    "@types/bun": "catalog:",
+    "effect": "catalog:effect",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

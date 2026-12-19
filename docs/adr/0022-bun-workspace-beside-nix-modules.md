@@ -2,11 +2,12 @@
 
 Status: accepted. Amended: the workspace moved from pnpm and Node.js to Bun,
 as the sourdough template did. Amended again: the OpenCode Kiro plugin joined
-the workspace.
+the workspace. The mippmap plugin joined it later.
 
 The repo root is a Bun workspace with turbo, holding every TypeScript
 program the fleet runs (`flake-updater` on pewter, `x-blocklist` on gram, and
-the OpenCode Kiro plugin in `modules/llm/opencode/kiro`).
+the OpenCode Kiro plugin in `modules/llm/opencode/kiro`, and the mippmap plugin in
+`modules/llm/opencode/mippmap`).
 Each package stays in the host or module directory whose Nix code runs it,
 rather than in the `apps/` and `packages/` layout of the sourdough template,
 and the `workspaces` field of the root `package.json` lists the packages by

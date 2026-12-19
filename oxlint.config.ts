@@ -127,6 +127,24 @@ export default defineConfig({
       },
     },
     {
+      files: ["modules/llm/opencode/mippmap/src/**"],
+      rules: {
+        "effecttsgo/node-builtin-import": "off",
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              {
+                group: ["*", ...KIRO_RUNTIME_IMPORTS],
+                message:
+                  "The mippmap plugin may import only effect, @opencode/plugin, bun:*, node:* and files in src/.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+    {
       files: ["modules/llm/opencode/kiro/src/tui.tsx"],
       rules: {
         "eslint/no-restricted-imports": [

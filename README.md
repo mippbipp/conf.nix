@@ -23,6 +23,7 @@ The repo root is a Bun workspace with turbo. Its packages sit next to the Nix mo
 * [`hosts/pewter/flake-updater/`](./hosts/pewter/flake-updater/): the Updater (ADR 0009)
 * [`hosts/gram/x-blocklist/`](./hosts/gram/x-blocklist/): the X blocklist job on gram
 * [`modules/llm/opencode/kiro/`](./modules/llm/opencode/kiro/): the OpenCode plugin for Kiro
+* [`modules/llm/opencode/mippmap/`](./modules/llm/opencode/mippmap/): the OpenCode plugin whose `spawn` tool starts a subagent in a given directory
 
 Versions shared across packages, Effect included, are pinned in the catalogs in the root `package.json`.
 

@@ -6,8 +6,19 @@
         name = "opencode-${prev.opencode.version}";
         paths = [ prev.opencode ];
         nativeBuildInputs = [ final.makeBinaryWrapper ];
+        # OpenCode reads web search keys only from its environment, and the CLI,
+        # the server it spawns and opencode-desktop all start through here. The
+        # outer wrapper stays native because opencode-desktop's packager rejects
+        # a script.
         postBuild = ''
-          wrapProgram $out/bin/opencode \
+          rm $out/bin/opencode
+          makeBinaryWrapper ${final.writeShellScript "opencode-with-keys" ''
+            if [ -z "''${PARALLEL_API_KEY-}" ] && [ -r /run/secrets/parallel_api_key ]; then
+              PARALLEL_API_KEY="$(< /run/secrets/parallel_api_key)"
+              export PARALLEL_API_KEY
+            fi
+            exec ${prev.opencode}/bin/opencode "$@"
+          ''} $out/bin/opencode \
             --prefix PATH : ${lib.makeBinPath [ final.kiro-cli ]}
         '';
         inherit (prev.opencode) meta;
