@@ -9,9 +9,9 @@
 }:
 let
   hostRecord = globals.hosts.${host};
-  kiro = pkgs.callPackage ./kiro/package.nix {
-    bun2nix = inputs.bun2nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
-  };
+  bun2nix = inputs.bun2nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
+  kiro = pkgs.callPackage ./kiro/package.nix { inherit bun2nix; };
+  mippmap = pkgs.callPackage ./mippmap/package.nix { inherit bun2nix; };
 in
 {
   programs.opencode = {
@@ -50,20 +50,25 @@ in
       cli = true;
     };
   };
-  home.activation.restartOpencodeForKiro = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
-    old=""
-    if [[ -n "''${oldGenPath:-}" ]]; then
-      old="$(readlink -f "$oldGenPath/home-files/.config/opencode/plugins/kiro" || true)"
-    fi
-    if [[ "$old" != "${kiro}" ]]; then
+  home.activation.restartOpencodeForPlugins = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    changed=0
+    for plugin in kiro:${kiro} mippmap:${mippmap}; do
+      old=""
+      if [[ -n "''${oldGenPath:-}" ]]; then
+        old="$(readlink -f "$oldGenPath/home-files/.config/opencode/plugins/''${plugin%%:*}" || true)"
+      fi
+      [[ "$old" == "''${plugin#*:}" ]] || changed=1
+    done
+    if [[ "$changed" == 1 ]]; then
       run ${pkgs.coreutils}/bin/timeout 30 \
         ${lib.getExe config.programs.opencode.package} service stop \
-        || warnEcho "Couldn't stop the OpenCode server; restart it to load the new Kiro plugin."
+        || warnEcho "Couldn't stop the OpenCode server; restart it to load the new plugins."
     fi
   '';
   home = {
     file = {
       ".config/opencode/plugins/kiro".source = kiro;
+      ".config/opencode/plugins/mippmap".source = mippmap;
     };
     packages = with pkgs; [ sqlite ] ++ lib.optionals hostRecord.hasDE [ opencode-desktop ];
   };

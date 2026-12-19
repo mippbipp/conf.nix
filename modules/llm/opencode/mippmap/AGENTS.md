@@ -1,0 +1,35 @@
+# mippmap OpenCode plugin
+
+This directory is an Effect plugin and a package of the root Bun workspace
+(see ADR 0022). Before writing Effect code here, read
+`node_modules/effect/AGENTS.md` at the repo root completely and follow its
+links when needed.
+
+It adds one tool, `mippmap_spawn({ directory, prompt, description, agent?, model? })`.
+It replaces three calls (spawn a subagent, `session.move`, send the real
+prompt) with one: it creates a child session of the caller, moves it to
+`directory`, prompts it and returns the child's session ID at once.
+
+## How it works
+
+- `session.create` with `parentID` always starts the child in the parent's
+  directory and ignores `location`, so the plugin moves the idle child before
+  its first prompt. A failed move removes the child.
+- The plugin sends no completion notice. OpenCode's core reports every child
+  session that has a `parentID` to its parent as a
+  `<background-result kind="subagent">` message each time it goes idle, with
+  the same metadata as the built-in `subagent` tool. Follow-ups use the
+  built-in `subagent` tool with the returned `sessionID`.
+- The prompt starts with "You are a subagent spawned by another session.", as
+  the built-in tool's does.
+
+## Layout
+
+`src/index.ts` is what OpenCode loads. `package.nix` runs the checks and
+outputs `src/`, which `modules/llm/opencode/app.nix` installs at
+`~/.config/opencode/plugins/mippmap`. `test/plugin.test.ts` tests it through
+the `internal` export with a fake host. At runtime OpenCode supplies `effect`
+and `@opencode/plugin`; `src/` may import only those, `node:*` and its own
+files (an override in the root `oxlint.config.ts` enforces it).
+
+Run `bun run test` and `bun run typecheck` here, and `bun run ox` at the root.
