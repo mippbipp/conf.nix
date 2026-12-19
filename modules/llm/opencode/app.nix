@@ -19,6 +19,9 @@ in
     settings = {
       model = "kiro/claude-opus-5.5#medium";
       experimental.todo = true;
+      # TinyFish search is free on its Hobby tier (500 searches an hour) and needs no key.
+      # The Console's hosted search, picked by default, fails with HTTP 402.
+      websearch.provider = "tinyfish";
       compaction = {
         buffer = 500000;
         keep.tokens = 20000;
