@@ -105,6 +105,8 @@ The matrix in `.github/workflows/build-gate.yml` has one job per arch with a run
 
 When a check fails, open the arch job log and find the grouped `build <host>` section for the failing host before changing the pipeline. A PR must have every `build <system>` check successful before it is eligible for auto-merge.
 
+The x86_64 job adds a 16 GB swap file before building. Its runner has 16 GB of RAM, and when overlapping compiles fill it (such as strata's whole-program LTO link next to hex), the VM stops responding and the job ends with "The runner has received a shutdown signal" or "lost communication with the server", with no Nix error and no out-of-memory line. Read those messages as memory exhaustion, not a build failure.
+
 ### Watchdog
 
 The Watchdog checks the newest commit touching `flake.lock`. It runs on the 1st of each month and can also be dispatched manually:
