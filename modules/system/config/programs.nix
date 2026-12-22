@@ -34,7 +34,6 @@
     curl
     wget
     ncdu
-    officecli
     dig
     openssl
     traceroute
