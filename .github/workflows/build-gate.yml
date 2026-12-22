@@ -41,6 +41,7 @@ jobs:
 
       - name: Start Attic store watcher
         if: github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
         env:
           ATTIC_CACHE_TOKEN: ${{ secrets.ATTIC_CACHE_TOKEN }}
         run: |
@@ -79,7 +80,10 @@ jobs:
 
       - name: Push closures to Attic
         if: github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          ATTIC_CACHE_TOKEN: ${{ secrets.ATTIC_CACHE_TOKEN }}
         run: |
+          attic login cache https://cache.mippbipp.com "$ATTIC_CACHE_TOKEN"
           status=0
           for r in result-*; do
             [ -e "$r" ] || continue
