@@ -21,6 +21,18 @@ jobs:
           - system: aarch64-linux
             runs-on: ubuntu-24.04-arm
     steps:
+      - name: Add swap
+        if: matrix.system == 'x86_64-linux'
+        run: |
+          swapon --show
+          free -h
+          sudo fallocate -l 16G /swapfile-nix
+          sudo chmod 600 /swapfile-nix
+          sudo mkswap /swapfile-nix
+          sudo swapon /swapfile-nix
+          swapon --show
+          free -h
+
       - name: Checkout repo
         uses: actions/checkout@v7.0.1
         with:
@@ -32,13 +44,21 @@ jobs:
       - name: Install Attic client
         run: nix profile install nixpkgs#attic-client
 
+      - name: Start Attic store watcher
+        if: github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          ATTIC_CACHE_TOKEN: ${{ secrets.ATTIC_CACHE_TOKEN }}
+        run: |
+          attic login cache https://cache.mippbipp.com "$ATTIC_CACHE_TOKEN"
+          nohup attic watch-store cache:fleet > "$RUNNER_TEMP/attic-watch.log" 2>&1 &
+
       - name: Build system closures
         env:
           NIX_CONFIG: |
-            accept-flake-config = true
             access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
-            extra-substituters = https://cache.mippbipp.com/fleet https://hyprland.cachix.org https://winapps.cachix.org/ https://vicinae.cachix.org https://cache.numtide.com https://cache.lantian.pub/lantian
-            extra-trusted-public-keys = fleet:6knXbqLkC7Mgd7CImcsLqeTQ27Y+7E7nBLx/hQgCHGY= hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc= winapps.cachix.org-1:HI82jWrXZsQRar/PChgIx1unmuEsiQMQq+zt05CD36g= vicinae.cachix.org-1:1kDrfienkGHPYbkpNj1mWTr7Fm1+zcenzgTizIcI3oc= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=
+            extra-substituters = https://cache.mippbipp.com/fleet https://hyprland.cachix.org https://winapps.cachix.org/ https://vicinae.cachix.org https://cache.numtide.com https://cache.lantian.pub/lantian https://nix-community.cachix.org
+            extra-trusted-public-keys = fleet:6knXbqLkC7Mgd7CImcsLqeTQ27Y+7E7nBLx/hQgCHGY= hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc= winapps.cachix.org-1:HI82jWrXZsQRar/PChgIx1unmuEsiQMQq+zt05CD36g= vicinae.cachix.org-1:1kDrfienkGHPYbkpNj1mWTr7Fm1+zcenzgTizIcI3oc= niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=
         run: |
           flake="."
           hosts_json="$(nix eval --json "$flake#nixosConfigurations" --apply 'cfgs: builtins.mapAttrs (h: c: c.config.nixpkgs.hostPlatform.system) cfgs')"
@@ -58,6 +78,10 @@ jobs:
           done
           exit $status
 
+      - name: Report disk usage
+        if: always()
+        run: df -h /
+
       - name: Push closures to Attic
         if: github.event.pull_request.head.repo.full_name == github.repository
         env:
@@ -70,6 +94,10 @@ jobs:
             attic push cache:fleet "$r" || status=1
           done
           exit $status
+
+      - name: Show Attic store watcher log
+        if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        run: tail -n 50 "$RUNNER_TEMP/attic-watch.log" || true
 
   actions-lock:
     name: actions-lock
@@ -116,10 +144,9 @@ jobs:
       - name: Build flake checks
         env:
           NIX_CONFIG: |
-            accept-flake-config = true
             access-tokens = github.com=${{ secrets.GITHUB_TOKEN }}
-            extra-substituters = https://cache.mippbipp.com/fleet https://hyprland.cachix.org https://winapps.cachix.org/ https://vicinae.cachix.org  https://cache.numtide.com https://cache.lantian.pub/lantian
-            extra-trusted-public-keys = fleet:6knXbqLkC7Mgd7CImcsLqeTQ27Y+7E7nBLx/hQgCHGY= hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc= winapps.cachix.org-1:HI82jWrXZsQRar/PChgIx1unmuEsiQMQq+zt05CD36g= vicinae.cachix.org-1:1kDrfienkGHPYbkpNj1mWTr7Fm1+zcenzgTizIcI3oc=  niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=
+            extra-substituters = https://cache.mippbipp.com/fleet https://hyprland.cachix.org https://winapps.cachix.org/ https://vicinae.cachix.org  https://cache.numtide.com https://cache.lantian.pub/lantian https://nix-community.cachix.org
+            extra-trusted-public-keys = fleet:6knXbqLkC7Mgd7CImcsLqeTQ27Y+7E7nBLx/hQgCHGY= hyprland.cachix.org-1:a7pgxzMz7+chwVL3/pzj6jIBMioiJM7ypFP8PwtkuGc= winapps.cachix.org-1:HI82jWrXZsQRar/PChgIx1unmuEsiQMQq+zt05CD36g= vicinae.cachix.org-1:1kDrfienkGHPYbkpNj1mWTr7Fm1+zcenzgTizIcI3oc=  niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g= lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ= nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=
         run: |
           for attr in $(nix eval --json ".#checks.${{ matrix.system }}" --apply builtins.attrNames | jq -r '.[]'); do
             nix build -L ".#checks.${{ matrix.system }}.$attr"

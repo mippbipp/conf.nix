@@ -1,5 +1,5 @@
 hl.bind("switch:on:Lid Switch", function()
-	hl.exec_cmd("caelestia shell lock lock")
+	hl.exec_cmd("caelestia shell ipc lock lock")
 	if H.internal then
 		hl.monitor({ output = H.internal, disabled = true })
 	end

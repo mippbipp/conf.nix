@@ -141,6 +141,10 @@ in
           url = "https://cache.lantian.pub/lantian";
           key = "lantian:WVGO7vsRMSEN+h7Lp7kv6SAmrkEXgUGbbXm7jMDjBuQ=";
         }
+        {
+          url = "https://nix-community.cachix.org";
+          key = "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs=";
+        }
       ];
       substituters = map (c: c.url) caches;
       trustedKeys = map (c: c.key) caches;
