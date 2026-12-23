@@ -56,13 +56,9 @@ hl.bind("XF86AudioStop", hl.dsp.exec_cmd("playerctl stop"), { locked = true })
 hl.bind("Print", hl.dsp.exec_cmd("omasnap --capture-fullscreen --editor overlay"))
 hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd("omasnap --capture-region --editor overlay"))
 
-hl.bind(mod .. " + tab", hl.dsp.focus({ workspace = "m+1" }))
-hl.bind(mod .. " + SHIFT + tab", hl.dsp.focus({ workspace = "m-1" }))
 hl.bind(mod .. " + SHIFT + m", hl.dsp.workspace.move({ monitor = "+1" }))
 hl.bind(mod .. " + mouse_down", hl.dsp.focus({ workspace = "e+1" }))
 hl.bind(mod .. " + mouse_up", hl.dsp.focus({ workspace = "e-1" }))
-hl.bind(mod .. " + period", hl.dsp.focus({ workspace = "e+1" }))
-hl.bind(mod .. " + comma", hl.dsp.focus({ workspace = "e-1" }))
 
 hl.bind(mod .. " + SHIFT + U", hl.dsp.window.move({ workspace = "special:1" }))
 hl.bind(mod .. " + U", hl.dsp.workspace.toggle_special())
@@ -78,8 +74,21 @@ hl.bind("F10", hl.dsp.global("anomaly.hex:capture-F9"))
 hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("caelestia shell ipc brightness set 5%-"), { repeating = true })
 hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("caelestia shell ipc brightness set +5%"), { repeating = true })
 
+local function workspace_or_launch(id, cmd)
+	return function()
+		hl.dispatch(hl.dsp.focus({ workspace = id }))
+		local ws = hl.get_workspace(tostring(id))
+		if not ws or ws.is_empty then
+			hl.exec_cmd(cmd)
+		end
+	end
+end
+
+local workspace_apps = { term, "helium", "steam" }
+
 for i = 1, 10 do
 	local key = i % 10
-	hl.bind(mod .. " + " .. key, hl.dsp.focus({ workspace = i }))
+	local app = workspace_apps[i]
+	hl.bind(mod .. " + " .. key, app and workspace_or_launch(i, app) or hl.dsp.focus({ workspace = i }))
 	hl.bind(mod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i }))
 end
