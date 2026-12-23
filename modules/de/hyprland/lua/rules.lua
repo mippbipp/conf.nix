@@ -68,6 +68,13 @@ hl.window_rule({
 	match = { title = "^(Authentication Required)$" },
 	float = true,
 })
+hl.window_rule({
+	name = "bitwarden-popout",
+	match = { class = "^chrome-nngceckbapebfimnlniiiahkandclblb-.*$" },
+	float = true,
+	size = { 480, 630 },
+	center = true,
+})
 
 hl.layer_rule({
 	name = "vicinae-blur",

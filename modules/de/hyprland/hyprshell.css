@@ -1,0 +1,50 @@
+/* Matches omasnap's default chrome: dark opaque panels, 1px hairline borders,
+   soft rounding, and a blue accent for the selection. */
+:root {
+  --text-color: rgba(245, 245, 247, 1);
+  --bg-window-color: rgba(18, 18, 22, 1);
+  --bg-color: rgba(34, 34, 40, 0.96);
+  --bg-color-hover: rgba(48, 48, 56, 0.97);
+  --border-color: rgba(255, 255, 255, 0.13);
+  --border-color-active: rgba(10, 132, 255, 1);
+  --border-radius: 8px;
+  --border-size: 1px;
+  --border-style: solid;
+  --window-padding: 8px;
+}
+
+* {
+  font-family: "Adwaita Sans", "Noto Sans", sans-serif;
+}
+
+.monitor {
+  border-radius: 11px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.client {
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 8px;
+  background: var(--bg-color);
+}
+
+.client.active {
+  background: rgba(66, 66, 75, 0.98);
+  border-color: var(--border-color-active);
+  box-shadow: inset 0 0 0 1px var(--border-color-active);
+}
+
+.client label {
+  color: rgba(169, 182, 203, 1);
+}
+
+.client.active label {
+  color: var(--text-color);
+}
+
+tooltip {
+  background: rgba(18, 18, 22, 0.97);
+  border: 1px solid rgba(58, 58, 64, 1);
+  border-radius: 8px;
+}

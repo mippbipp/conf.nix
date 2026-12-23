@@ -12,6 +12,7 @@ in
   imports = [
     ./quickshell/hm.nix
     ./env.nix
+    ./hyprshell.nix
   ];
 
   services = {
