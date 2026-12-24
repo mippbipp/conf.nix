@@ -39,6 +39,7 @@ in
       oci_private_key.owner = username;
       oci_region.owner = username;
       oci_budget_alert_email.owner = username;
+      parallel_api_key.owner = username;
     };
     templates = lib.mkIf isPersonalHost {
       "gh-hosts.yml" = {

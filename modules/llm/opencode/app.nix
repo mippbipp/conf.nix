@@ -19,9 +19,10 @@ in
     settings = {
       model = "kiro/claude-opus-5.5#medium";
       experimental.todo = true;
-      # TinyFish search is free on its Hobby tier (500 searches an hour) and needs no key.
+      # Parallel scored near the top of the independent search benchmarks.
+      # Its key comes from sops through the opencode wrapper in overlay.nix.
       # The Console's hosted search, picked by default, fails with HTTP 402.
-      websearch.provider = "tinyfish";
+      websearch.provider = "parallel";
       compaction = {
         buffer = 500000;
         keep.tokens = 20000;
