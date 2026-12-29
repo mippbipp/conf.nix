@@ -6,10 +6,8 @@
         name = "opencode-${prev.opencode.version}";
         paths = [ prev.opencode ];
         nativeBuildInputs = [ final.makeBinaryWrapper ];
-        # OpenCode reads web search keys only from its environment, and the CLI,
-        # the server it spawns and opencode-desktop all start through here. The
-        # outer wrapper stays native because opencode-desktop's packager rejects
-        # a script.
+        # OpenCode reads web search keys only from its environment, and the CLI
+        # and the server it spawns both start through here.
         postBuild = ''
           rm $out/bin/opencode
           makeBinaryWrapper ${final.writeShellScript "opencode-with-keys" ''
@@ -21,17 +19,7 @@
           ''} $out/bin/opencode \
             --prefix PATH : ${lib.makeBinPath [ final.kiro-cli ]}
         '';
-        inherit (prev.opencode) meta;
-        # opencode-desktop builds from these, and bundles this wrapper as its
-        # local server.
-        passthru = prev.opencode.passthru // {
-          inherit (prev.opencode)
-            version
-            src
-            bunDeps
-            patches
-            ;
-        };
+        inherit (prev.opencode) meta passthru;
       };
 
       opencode-browse = final.writeShellApplication {

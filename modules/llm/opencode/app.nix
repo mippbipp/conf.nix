@@ -74,6 +74,6 @@ in
       ".config/opencode/plugins/kiro".source = kiro;
       ".config/opencode/plugins/mippmap".source = mippmap;
     };
-    packages = with pkgs; [ sqlite ] ++ lib.optionals hostRecord.hasDE [ opencode-desktop ];
+    packages = with pkgs; [ sqlite ];
   };
 }
