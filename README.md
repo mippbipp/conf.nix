@@ -8,13 +8,12 @@ Declarative NixOS/home-manager configuration for the host machines, one `hosts/{
 |---|---|---|
 | gram | personal laptop | [hosts/gram/README.md](./hosts/gram/README.md) |
 | harpe | WSL guest, personal laptop | [hosts/harpe/README.md](./hosts/harpe/README.md) |
-| warpe | WSL guest, work laptop (company CA) | [hosts/warpe/README.md](./hosts/warpe/README.md) |
 | pewter | Oracle ARM server | [hosts/pewter/README.md](./hosts/pewter/README.md) |
 | midd | Windows host (scripts only) | [hosts/midd/README.md](./hosts/midd/README.md) |
 
 ## WSL setup
 
-Shared bootstrap for the NixOS-WSL guests lives beside the module: [modules/system/config/wsl/README.md](./modules/system/config/wsl/README.md) (used by harpe and warpe).
+Shared bootstrap for the NixOS-WSL guests lives beside the module: [modules/system/config/wsl/README.md](./modules/system/config/wsl/README.md) (used by harpe).
 
 ## TypeScript packages
 

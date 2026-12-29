@@ -1,6 +1,6 @@
-# WSL guests (harpe, warpe)
+# WSL guests (harpe)
 
-Shared bootstrap and runtime notes for the NixOS-WSL guests. Both hosts import the shared module (`./default.nix`) and carry only their deltas locally.
+Shared bootstrap and runtime notes for the NixOS-WSL guests. Each guest imports the shared module (`./default.nix`) and carries only its deltas locally.
 
 ## Bootstrap a new guest
 

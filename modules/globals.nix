@@ -17,11 +17,6 @@ let
         default = false;
         description = "Role flag: runs a desktop environment";
       };
-      isWorkPc = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = "Role flag: sits on the corporate network; refuses the Tailnet global nameserver and routes MagicDNS only.";
-      };
       acceptsTailnetSsh = lib.mkOption {
         type = lib.types.bool;
         default = false;
@@ -35,12 +30,7 @@ let
       isPersonalHost = lib.mkOption {
         type = lib.types.bool;
         default = false;
-        description = "Role flag: may hold the shared age identity and personal secrets. Not isWorkPc, which is a DNS role; warpe is both.";
-      };
-      usesWorkGit = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = "Role flag: carries the work GitLab identity (directory-gated ~/work/); reads the work-only sops file.";
+        description = "Role flag: may hold the shared age identity and personal secrets.";
       };
       unlocksPewter = lib.mkOption {
         type = lib.types.bool;
@@ -166,13 +156,6 @@ in
       harpe = {
         isPersonalHost = true;
       };
-      warpe = {
-        isWorkPc = true;
-        usesWorkGit = true;
-        isPersonalHost = true;
-        acceptsTailnetSsh = true;
-        pubkey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJFlGnfX0uWipIXc1rpZap0ZxEdGTi4s+QhxriJ5bBcM mippbipp@warpe";
-      };
       pewter = {
         sshPort = 2222;
         luksHostname = "129.146.202.171";
@@ -182,7 +165,6 @@ in
         remoteBuilds = true;
         acceptsTailnetSsh = true;
         acceptsSsh = true;
-        usesWorkGit = true;
         isPersonalHost = true;
       };
       brick = {

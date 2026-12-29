@@ -13,7 +13,7 @@ This directory is the maintained source for verifying changes to the conf.nix fl
 
 - Change the current host only. Ask the user before `nrs <host>` against any other host.
 - Run one rebuild at a time per host. `vf doctor` fails when a rebuild is already running.
-- Hosts of another arch are evaluated locally and built by the Build gate. pewter is `aarch64-linux`; gram, harpe and warpe are `x86_64-linux`.
+- Hosts of another arch are evaluated locally and built by the Build gate. pewter is `aarch64-linux`; gram and harpe are `x86_64-linux`.
 - Use the names in `GLOSSARY.md` (Role flag, Globals, Build gate, Tailnet expose, Workspace package) in reports.
 
 ## Proof and skip reporting

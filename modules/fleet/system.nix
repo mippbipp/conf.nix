@@ -10,7 +10,6 @@
     ../system/config/tailscale
 
     ../system/config/sops.nix
-    ../system/config/sops-work.nix
     ../ssh/system.nix
   ];
 }
