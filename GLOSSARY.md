@@ -9,12 +9,6 @@ Declarative NixOS and home-manager configuration for the fleet in `hosts/`.
 - **pewter**: always-on Oracle ARM server; tailnet exit node and remote workspace host.
 - **midd**: Windows host; only `hosts/midd/setup.ps1`, not a NixOS config.
 
-## Host isolation
-
-**Personal host**:
-A fleet member that may hold the shared age identity and personal secrets. The `isPersonalHost` Role flag gates the personal secret list; installing the shared age key is a deploy-time step, not part of the flag.
-_Avoid_: personal machine (ambiguous)
-
 ## Gram GPU policy
 
 **Offload launch**:

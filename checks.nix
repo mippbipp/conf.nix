@@ -154,12 +154,6 @@ nixpkgs.lib.genAttrs systems (
         subject = "sshd enabled on the record's port";
         inherit present;
       };
-    personal-secrets-wiring = assertRole {
-      name = "personal-secrets-wiring";
-      flag = "isPersonalHost";
-      subject = "personal secrets";
-      present = h: (cfgOf h).sops.secrets ? git_config;
-    };
     attic-cache-sync =
       let
         inherit (globals) cache;

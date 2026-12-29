@@ -27,11 +27,6 @@ let
         default = false;
         description = "Role flag: runs OpenSSH on sshPort.";
       };
-      isPersonalHost = lib.mkOption {
-        type = lib.types.bool;
-        default = false;
-        description = "Role flag: may hold the shared age identity and personal secrets.";
-      };
       unlocksPewter = lib.mkOption {
         type = lib.types.bool;
         default = false;
@@ -149,13 +144,10 @@ in
         pubkey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIyaPm21KDiQAXbzoG0IS7KO8rwcrP2ZqwJjW6uvh29A wovw@gram";
         syncId = "STSZHNC-PHDMSOV-LLJUNMR-VZHVO5X-NERCW7A-OIEO36S-Y4YVMVK-H7FRKAP";
         unlocksPewter = true;
-        isPersonalHost = true;
         hasDE = true;
         acceptsTailnetSsh = true;
       };
-      harpe = {
-        isPersonalHost = true;
-      };
+      harpe = { };
       pewter = {
         sshPort = 2222;
         luksHostname = "129.146.202.171";
@@ -165,7 +157,6 @@ in
         remoteBuilds = true;
         acceptsTailnetSsh = true;
         acceptsSsh = true;
-        isPersonalHost = true;
       };
       brick = {
         external = true;

@@ -1,16 +1,10 @@
 {
   config,
-  host,
   inputs,
-  lib,
   pkgs,
   username,
-  globals,
   ...
 }:
-let
-  isPersonalHost = globals.hosts.${host}.isPersonalHost;
-in
 {
   imports = [ inputs.sops-nix.nixosModules.sops ];
 
@@ -23,7 +17,7 @@ in
     defaultSopsFile = ../../../secrets/me.yaml;
     defaultSopsFormat = "yaml";
     age.keyFile = "/var/lib/sops-nix/keys.txt";
-    secrets = lib.mkIf isPersonalHost {
+    secrets = {
       git_config.owner = username;
       github_token.owner = username;
       tailscale_tailnet.owner = username;
@@ -41,7 +35,7 @@ in
       oci_budget_alert_email.owner = username;
       parallel_api_key.owner = username;
     };
-    templates = lib.mkIf isPersonalHost {
+    templates = {
       "gh-hosts.yml" = {
         owner = username;
         content = ''
