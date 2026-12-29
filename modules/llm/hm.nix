@@ -25,7 +25,6 @@ in
     '';
 
     packages = with pkgs; [
-      kiro-cli
       inputs.axonometric.packages.${pkgs.stdenv.hostPlatform.system}.default
       t3code
     ];

@@ -5,7 +5,7 @@ import { defineConfig } from "oxlint";
 const MANUAL_EFFECT_RUNNER_MESSAGE =
   "Write the test with `it.effect(...)` or `layer(...)(...)` from `@effect/vitest`.";
 
-const KIRO_RUNTIME_IMPORTS = [
+const PLUGIN_RUNTIME_IMPORTS = [
   "!effect",
   "!effect/**",
   "!@opencode/plugin",
@@ -107,26 +107,6 @@ export default defineConfig({
       },
     },
     {
-      files: ["modules/llm/opencode/kiro/src/**"],
-      rules: {
-        "effecttsgo/node-builtin-import": "off",
-        "effecttsgo/process-env": "off",
-        "eslint/no-restricted-imports": [
-          "error",
-          {
-            patterns: [
-              {
-                group: ["*", ...KIRO_RUNTIME_IMPORTS],
-                message:
-                  "The Kiro plugin may import only effect, @opencode/plugin, bun:*, node:* and files in src/.",
-              },
-            ],
-          },
-        ],
-        "node/no-process-env": "off",
-      },
-    },
-    {
       files: ["modules/llm/opencode/mippmap/src/**"],
       rules: {
         "effecttsgo/node-builtin-import": "off",
@@ -135,64 +115,9 @@ export default defineConfig({
           {
             patterns: [
               {
-                group: ["*", ...KIRO_RUNTIME_IMPORTS],
+                group: ["*", ...PLUGIN_RUNTIME_IMPORTS],
                 message:
                   "The mippmap plugin may import only effect, @opencode/plugin, bun:*, node:* and files in src/.",
-              },
-            ],
-          },
-        ],
-      },
-    },
-    {
-      files: ["modules/llm/opencode/kiro/src/tui.tsx"],
-      rules: {
-        "eslint/no-restricted-imports": [
-          "error",
-          {
-            patterns: [
-              {
-                group: [
-                  "*",
-                  ...KIRO_RUNTIME_IMPORTS,
-                  "!solid-js",
-                  "!solid-js/**",
-                  "!@opentui/**",
-                ],
-                message:
-                  "The Kiro sidebar may import only effect, @opencode/plugin, solid-js, @opentui/*, bun:*, node:* and files in src/.",
-              },
-            ],
-          },
-        ],
-        "react/jsx-filename-extension": "off",
-        "react/jsx-max-depth": "off",
-        "react/no-unknown-property": "off",
-        "react/only-export-components": "off",
-        "react/purity": "off",
-        "react/react-in-jsx-scope": "off",
-      },
-    },
-    {
-      files: ["modules/llm/opencode/kiro/src/gui.ts"],
-      rules: {
-        "eslint/no-restricted-imports": [
-          "error",
-          {
-            patterns: [
-              {
-                group: [
-                  "*",
-                  "!effect",
-                  "!@opencode/plugin/gui",
-                  "!@opencode/plugin/rpc",
-                  "!solid-js",
-                  "!solid-js/store",
-                  "!solid-js/web",
-                  "!./*",
-                ],
-                message:
-                  "The Kiro GUI may import only effect, @opencode/plugin/gui, @opencode/plugin/rpc, solid-js, solid-js/store, solid-js/web and files in src/.",
               },
             ],
           },

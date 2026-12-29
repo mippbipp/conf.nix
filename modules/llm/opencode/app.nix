@@ -10,14 +10,13 @@
 let
   hostRecord = globals.hosts.${host};
   bun2nix = inputs.bun2nix.packages.${pkgs.stdenv.hostPlatform.system}.default;
-  kiro = pkgs.callPackage ./kiro/package.nix { inherit bun2nix; };
   mippmap = pkgs.callPackage ./mippmap/package.nix { inherit bun2nix; };
 in
 {
   programs.opencode = {
     enable = true;
     settings = {
-      model = "kiro/claude-opus-5.5#medium";
+      model = "opencode/deepseek-v4.1-flash-free";
       experimental.todo = true;
       # Parallel scored near the top of the independent search benchmarks.
       # Its key comes from sops through the opencode wrapper in overlay.nix.
@@ -56,7 +55,7 @@ in
   };
   home.activation.restartOpencodeForPlugins = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
     changed=0
-    for plugin in kiro:${kiro} mippmap:${mippmap}; do
+    for plugin in mippmap:${mippmap}; do
       old=""
       if [[ -n "''${oldGenPath:-}" ]]; then
         old="$(readlink -f "$oldGenPath/home-files/.config/opencode/plugins/''${plugin%%:*}" || true)"
@@ -71,7 +70,6 @@ in
   '';
   home = {
     file = {
-      ".config/opencode/plugins/kiro".source = kiro;
       ".config/opencode/plugins/mippmap".source = mippmap;
     };
     packages = with pkgs; [ sqlite ];

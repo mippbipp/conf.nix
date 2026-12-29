@@ -8,11 +8,9 @@ capability. `modules/fleet/system.nix` (NixOS) and `modules/fleet/hm.nix` (Home
 Manager) select the implementation, both imported by `flake.nix` for every host.
 Host files carry no role imports.
 
-Before this, `usesWorkGit = true` described nothing: each host also hand-added
-two import lines, and both consumers were already guarded
-(`lib.mkIf (flag && pathExists …)`), so a forgotten import was silent: a host
-could commit under `~/work/` with the personal identity, the failure ADR-0019
-exists to prevent. `acceptsSsh` had the same shape.
+Before this, a Role flag such as `acceptsSsh = true` described nothing: each
+host also hand-added the import lines, and the consumers were already guarded
+(`lib.mkIf flag …`), so a forgotten import was silent.
 
 ## Considered options
 
@@ -32,22 +30,18 @@ exists to prevent. `acceptsSsh` had the same shape.
 
 - Adding a host needs no role imports. Step 4 of
   `docs/agents/adding-a-host.md` is the whole story.
-- `isPersonalHost` (opt-in, default false) gates the personal secret list.
-  `sops.age.keyFile` and `defaultSopsFile` still evaluate on every host because
-  hosts carrying the work-only file decrypt through the same key path; whether
-  the shared age key is installed is a deploy-time fact, not something Nix
-  config can assert. Distinct from `isWorkPc`, a DNS role.
+- Every host declares the personal secret list. An `isPersonalHost` flag once
+  gated it, but every host set it after the last host without personal secrets
+  left the fleet, so it was removed. Whether the shared age key is installed is
+  a deploy-time fact, not something Nix config can assert.
 - `modules/ssh/system.nix` was a no-op (`enable = false`, the nixpkgs default,
   imported by one host that never enabled sshd) while sshd hosts hand-wrote
   identical hardening. Hardening is now fleet-wide and reachability is
   flag-gated, so no host weakens by enabling sshd later. This widens the config:
-  `gram` gains `PermitRootLogin = "prohibit-password"` and the two WSL guests gain
+  `gram` gains `PermitRootLogin = "prohibit-password"` and the WSL guest gains
   `PasswordAuthentication = false`, both inert while sshd is off.
-- Three checks assert each flag against the built config in both directions for
-  every host: `work-identity-wiring`, `sshd-wiring`, `personal-secrets-wiring`.
-  They assert effect, not structure, so they hold however a host is wired.
-  `work-identity-wiring` probes the Home Manager side because NixOS
-  `sops.secrets` stays empty until `secrets/work.yaml` is provisioned and so
-  cannot tell "flag off" from "file missing".
+- The `sshd-wiring` check asserts `acceptsSsh` against the built config in both
+  directions for every host. It asserts effect, not structure, so it holds
+  however a host is wired.
 - Repo-relative Home Manager paths (e.g. nvim, hyprland, skills) resolve out-of-store from
   the host's `~/conf.nix` checkout.

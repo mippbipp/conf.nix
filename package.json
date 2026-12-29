@@ -5,7 +5,6 @@
     "packages": [
       "hosts/gram/x-blocklist",
       "hosts/pewter/flake-updater",
-      "modules/llm/opencode/kiro",
       "modules/llm/opencode/mippmap"
     ],
     "catalog": {

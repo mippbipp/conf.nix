@@ -25,7 +25,6 @@ stdenvNoCC.mkDerivation {
       # even though only this one is built.
       (root + "/hosts/gram/x-blocklist/package.json")
       (root + "/hosts/pewter/flake-updater/package.json")
-      (root + "/modules/llm/opencode/kiro/package.json")
       ./package.json
       ./tsconfig.json
       ./vitest.config.ts

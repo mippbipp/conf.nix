@@ -109,7 +109,7 @@ const fakeHost = (mode = "subagent") => {
         if (sessionID === PARENT) {
           return Effect.succeed({
             id: PARENT,
-            model: { id: "parent-model", providerID: "kiro" },
+            model: { id: "parent-model", providerID: "opencode" },
           });
         }
         const found = sessions[sessionID];
@@ -119,7 +119,7 @@ const fakeHost = (mode = "subagent") => {
               agent: found.agent ?? "general",
               id: sessionID,
               location: { directory: found.directory ?? "/work/child" },
-              model: { id: "claude-haiku-5.5", providerID: "kiro" },
+              model: { id: "deepseek-v4.1-flash-free", providerID: "opencode" },
               outcome: found.outcome,
               parentID: found.parentID,
               time: {
@@ -261,15 +261,15 @@ describe("spawn", () => {
             agent: "explore",
             description: "Look around",
             directory,
-            model: "kiro/claude-haiku-5.5#medium",
+            model: "opencode/deepseek-v4.1-flash-free#medium",
             prompt: "Reply with the word ok.",
           });
           assert.deepStrictEqual(host.created, [
             {
               agent: "explore",
               model: {
-                id: "claude-haiku-5.5",
-                providerID: "kiro",
+                id: "deepseek-v4.1-flash-free",
+                providerID: "opencode",
                 variant: "medium",
               },
               parentID: PARENT,
@@ -300,7 +300,7 @@ describe("spawn", () => {
         assert.deepStrictEqual(host.created, [
           {
             agent: "general",
-            model: { id: "parent-model", providerID: "kiro" },
+            model: { id: "parent-model", providerID: "opencode" },
             parentID: PARENT,
             title: "Look around",
           },
@@ -485,7 +485,7 @@ describe("status", () => {
         agent: "general",
         directory: "/work/child",
         lastMessageAt: "1970-01-01T05:00:00.000Z",
-        model: "kiro/claude-haiku-5.5",
+        model: "opencode/deepseek-v4.1-flash-free",
         sessionID: CHILD,
         state: "running",
       });
@@ -518,7 +518,7 @@ describe("status", () => {
         directory: "/work/child",
         idleSince: "1970-01-01T06:00:00.000Z",
         lastMessageAt: "1970-01-01T06:00:00.000Z",
-        model: "kiro/claude-haiku-5.5",
+        model: "opencode/deepseek-v4.1-flash-free",
         outcome: "succeeded",
         report: "All done.",
         sessionID: CHILD,

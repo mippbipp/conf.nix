@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ ... }:
 {
   nixpkgs.overlays = [
     (final: prev: {
@@ -16,8 +16,7 @@
               export PARALLEL_API_KEY
             fi
             exec ${prev.opencode}/bin/opencode "$@"
-          ''} $out/bin/opencode \
-            --prefix PATH : ${lib.makeBinPath [ final.kiro-cli ]}
+          ''} $out/bin/opencode
         '';
         inherit (prev.opencode) meta passthru;
       };
