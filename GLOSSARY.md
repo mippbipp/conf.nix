@@ -6,7 +6,6 @@ Declarative NixOS and home-manager configuration for the fleet in `hosts/`.
 
 - **gram**: laptop (Secure Boot via lanzaboote); also a remote workspace host.
 - **harpe**: WSL guest on the personal laptop.
-- **warpe**: WSL guest on the work laptop; carries the company CA trust.
 - **pewter**: always-on Oracle ARM server; tailnet exit node and remote workspace host.
 - **midd**: Windows host; only `hosts/midd/setup.ps1`, not a NixOS config.
 
@@ -15,20 +14,6 @@ Declarative NixOS and home-manager configuration for the fleet in `hosts/`.
 **Personal host**:
 A fleet member that may hold the shared age identity and personal secrets. The `isPersonalHost` Role flag gates the personal secret list; installing the shared age key is a deploy-time step, not part of the flag.
 _Avoid_: personal machine (ambiguous)
-
-## Work identity
-
-**Work identity**:
-The work git name, email, and SSH key applied on dual-use hosts for checkouts under `~/work/` via a conditional git include. Personal identity stays the global default everywhere.
-_Avoid_: work account
-
-**Work secret file**:
-The work-only sops file decryptable on hosts with the work age identity.
-_Avoid_: work secrets
-
-**Conditional identity**:
-Directory-gated git identity selection (`includeIf gitdir:`) instead of per-repo configuration.
-_Avoid_: per-repo config
 
 ## Gram GPU policy
 
@@ -119,11 +104,11 @@ The tailnet-wide nameserver pushed to clients that accept DNS. For NextDNS it ma
 _Avoid_: global dns
 
 **MagicDNS**:
-The `*.ts.net` route via `100.100.100.100`; automatic on most hosts, split-wired on `warpe`.
+The `*.ts.net` route via `100.100.100.100`.
 _Avoid_: quad100
 
 **Override local DNS**:
-The tailnet flag required for iOS MagicDNS, disabled on `warpe`.
+The tailnet flag required for iOS MagicDNS.
 _Avoid_: override dns
 
 ## Tailnet serving

@@ -157,7 +157,6 @@
       nixosConfigurations = nixpkgs.lib.genAttrs [
         "gram"
         "harpe"
-        "warpe"
         "pewter"
       ] (host: mkHostConfig { inherit host; });
     in

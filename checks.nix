@@ -13,13 +13,11 @@ nixpkgs.lib.genAttrs systems (
   system:
   let
     pkgs = nixpkgs.legacyPackages.${system};
-    username = globals.user.name;
     records = globals.hosts;
     hosts = builtins.filter (h: !(records ? ${h}) || !records.${h}.external) (
       builtins.attrNames nixosConfigurations
     );
     cfgOf = host: nixosConfigurations.${host}.config;
-    hmOf = host: (cfgOf host).home-manager.users.${username};
     assertRole =
       {
         name,
@@ -141,18 +139,6 @@ nixpkgs.lib.genAttrs systems (
         pkgs.runCommand "build-matrix-sync" { } "touch $out"
       else
         throw "build gate matrix mismatch: hosts without an arch job ${builtins.toJSON uncovered}; arch jobs without hosts ${builtins.toJSON phantom}";
-    work-identity-wiring = assertRole {
-      name = "work-identity-wiring";
-      flag = "usesWorkGit";
-      subject = "work git include";
-      present =
-        h:
-        let
-          hm = hmOf h;
-        in
-        (builtins.any (i: i.condition == "gitdir:~/work/") hm.programs.git.includes)
-        && builtins.length hm.programs.ssh.includes > 0;
-    };
     sshd-wiring =
       let
         present =

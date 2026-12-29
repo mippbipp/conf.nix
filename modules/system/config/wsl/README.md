@@ -1,6 +1,6 @@
-# WSL guests (harpe, warpe)
+# WSL guests (harpe)
 
-Shared bootstrap and runtime notes for the NixOS-WSL guests. Both hosts import the shared module (`./default.nix`) and carry only their deltas locally.
+Shared bootstrap and runtime notes for the NixOS-WSL guests. Each guest imports the shared module (`./default.nix`) and carries only its deltas locally.
 
 ## Bootstrap a new guest
 
@@ -34,4 +34,4 @@ gnome-keyring comes in via the shared module; after first launch open `seahorse`
 
 ## Cold boot
 
-Cold boot took ~18s (Home Manager + nftables + tailscaled, see `systemd-analyze blame`) but WSL waits 10s for init by default, then warns `Failed to start the systemd user session`. The shared module sets `wsl.wslConf.boot.initTimeout = 30000` and disables the host firewall/nftables (NATed behind Windows; tailnet ACLs filter), keeps split-DNS off the `multi-user.target` critical chain (`../dns.nix` is `wantedBy tailscaled.service`), disables the avahi socket WSL hosts don't use, and keeps `linger` as fallback so the user manager/dbus/keyring run even when the login session races. After a cold boot verify with `journalctl -b | grep -iE 'WaitForBoot|CreateLoginSession'`, `loginctl`, and `resolvectl status` (tailscale0 keeps 100.100.100.100). After any manual `tailscale set`, run `systemctl restart tailscale-magicdns-split`; the CLI wipes the routes without restarting the daemon, so `partOf` can't re-fire.
+Cold boot took ~18s (Home Manager + nftables + tailscaled, see `systemd-analyze blame`) but WSL waits 10s for init by default, then warns `Failed to start the systemd user session`. The shared module sets `wsl.wslConf.boot.initTimeout = 30000` and disables the host firewall/nftables (NATed behind Windows; tailnet ACLs filter), disables the avahi socket WSL hosts don't use, and keeps `linger` as fallback so the user manager/dbus/keyring run even when the login session races. After a cold boot verify with `journalctl -b | grep -iE 'WaitForBoot|CreateLoginSession'`, `loginctl`, and `resolvectl status`.
