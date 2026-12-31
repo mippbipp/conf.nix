@@ -46,3 +46,12 @@ resource "tailscale_dns_configuration" "global" {
     use_with_exit_node = true
   }
 }
+
+data "tailscale_device" "gram" {
+  hostname = "gram"
+}
+
+resource "tailscale_device_key" "gram" {
+  device_id           = data.tailscale_device.gram.node_id
+  key_expiry_disabled = true
+}
